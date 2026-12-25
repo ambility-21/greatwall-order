@@ -1,6 +1,6 @@
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import fs from 'fs';
-const env=await initializeTestEnvironment({projectId:"demo-gw",firestore:{rules:fs.readFileSync(new URL("../firestore.rules",import.meta.url),"utf8").replace("__STAFF_EMAIL__","staff@test.com"),host:'127.0.0.1',port:8080}});
+const env=await initializeTestEnvironment({projectId:"demo-gw",firestore:{rules:fs.readFileSync(new URL("../firestore.rules",import.meta.url),"utf8").replace("hyafather@gmail.com","staff@test.com"),host:'127.0.0.1',port:8080}});
 const staff=env.authenticatedContext('s1',{email:'staff@test.com',email_verified:true}).firestore();
 const other=env.authenticatedContext('x1',{email:'evil@test.com',email_verified:true}).firestore();
 const g=env.authenticatedContext('g1',{firebase:{sign_in_provider:'anonymous'}}).firestore();

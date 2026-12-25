@@ -5,7 +5,7 @@ rules_version = '2';
 //   자기 자리의 주문만 넣고 볼 수 있다. 입장번호와 다른 테이블 주문은 볼 수 없다
 service cloud.firestore {
   match /databases/{database}/documents {
-    function staffEmails() { return ['__STAFF_EMAIL__']; }
+    function staffEmails() { return ['hyafather@gmail.com']; }
     function signedIn() { return request.auth != null; }
     function isStaff() {
       return signedIn() && request.auth.token.email_verified == true
