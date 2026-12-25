@@ -31,9 +31,9 @@ const setZ=a=>{Z={};a.forEach(z=>{if(z&&z.on&&/^\d{4}$/.test(z.code))Z[z.t|0]=z}
 const put=(c,id,d)=>db.doc(c+'/'+id).set(d),upd=(c,id,d)=>db.doc(c+'/'+id).update(d);
 async function act(f){try{await f();return true}catch(e){console.error(e);toast(e&&e.code==='permission-denied'?'권한이 없어 저장하지 못했습니다.':'저장하지 못했습니다. 연결을 확인하고 다시 눌러 주세요.');return false}}
 async function setSeat(t,code,sid,g,at){const b=db.batch(),old=Z[t];if(old&&old.code&&old.code!==code)b.delete(db.doc('keys/'+t+'-'+old.code));
- b.set(db.doc('seats/t'+t),{t,on:true,code,sid,g:g|0,at:at||Date.now()});b.set(db.doc('keys/'+t+'-'+code),{t,sid});b.set(db.doc('open/t'+t),{t,on:true});await b.commit()}
+ b.set(db.doc('seats/t'+t),{t,on:true,code,sid,g:g|0,at:at||Date.now()},{merge:true});b.set(db.doc('keys/'+t+'-'+code),{t,sid});b.set(db.doc('open/t'+t),{t,on:true});await b.commit()}
 async function offSeat(t){const b=db.batch(),old=Z[t];if(old&&old.code)b.delete(db.doc('keys/'+t+'-'+old.code));
- b.set(db.doc('seats/t'+t),{t,on:false,code:'',sid:'',g:0,at:Date.now()});b.set(db.doc('open/t'+t),{t,on:false});await b.commit()}
+ b.set(db.doc('seats/t'+t),{t,on:false,code:'',sid:'',g:0,pays:[],at:Date.now()});b.set(db.doc('open/t'+t),{t,on:false});await b.commit()}
 const dayStart=()=>{const d=new Date();if(d.getHours()<5)d.setDate(d.getDate()-1);d.setHours(5,0,0,0);return d.getTime()};
 let off=null,day=0,timer=0,authed=false,checking=true,lmsg='';
 const net=s=>{$('net').hidden=!s;$('net').textContent=s||''};
@@ -129,8 +129,8 @@ function drawCounter(){
  }else if(tab==='kitchen')h+=nw.length+ck.length?'<div class="tks">'+nw.concat(ck).map(o=>ticket(o)).join('')+'</div>':'<p>조리할 주문이 없습니다. 손님이 주문하면 여기에 바로 표시됩니다.</p>';
  else if(tab==='sold')h+='<p style="margin:0">누르면 손님 화면에서 바로 품절로 바뀝니다. 다시 누르면 판매로 돌아갑니다.</p>'+MENU.map(c=>`<div><h2 style="font-size:22px;margin-bottom:8px">${c[0]}</h2><div class="sold">${c[1].map(m=>`<button data-a="sold" data-id="${m.id}" aria-pressed="${!!S[m.id]}"><span>${m.n}</span><span>${S[m.id]?'품절':'판매 중'}</span></button>`).join('')}</div></div>`).join('');
  else if(tab==='tags')h+='<p style="margin:0">누르면 손님 메뉴판에서 메뉴 이름 앞에 바로 표시됩니다. 다시 누르면 없어집니다. 한 메뉴에 여러 개를 함께 붙일 수 있습니다.</p>'+MENU.map(c=>`<div class="tk"><h2 style="font-size:22px;margin-bottom:4px">${c[0]}</h2>${c[1].map(m=>`<div class="tagrow"><span>${badges(m.id)}${m.n}</span><span class="row">${TAGS.map(t=>`<button data-a="tag" data-id="${m.id}" data-g="${t[0]}" aria-pressed="${tagsOf(m.id).includes(t[0])}">${t[1]}</button>`).join('')}</span></div>`).join('')}</div>`).join('');
- else{const g={};O.filter(o=>o.st==='paid').forEach(o=>{const k=o.pid||o.id;(g[k]=g[k]||{k,t:o.t,m:o.pm,at:+o.pat||0,g:o.g|0,s:0}).s+=sum(o.items)});const r=Object.values(g).sort((a,b)=>b.at-a.at),tot=r.reduce((a,x)=>a+x.s,0);
-  h+=`<div class="tk"><div>오늘 계산 완료 (새벽 5시 기준)</div><div class="big num">${won(tot)}</div><div><b>오늘 ${r.length}팀</b>${r.some(x=>x.g)?' · 손님 '+r.reduce((n,x)=>n+x.g,0)+'명':''}</div><div class="mute">${['카드','현금','계좌이체'].map(m=>m+' '+won(r.filter(x=>x.m===m).reduce((a,x)=>a+x.s,0))).join(' · ')}</div><button class="p" data-a="exp" style="margin:12px 0 4px">엑셀 내려받기</button>${r.map((x,i)=>`<div class="sale"><span><b>${r.length-i}번째</b> · ${hm(x.at)} · ${x.t}번${x.g?' · '+x.g+'명':''} · ${esc(x.m)}<br><b class="num">${won(x.s)}</b></span><button data-a="unpay" data-id="${esc(x.k)}">계산 되돌리기</button></div>`).join('')}</div>`}
+ else{const g={};O.filter(o=>o.st==='paid').forEach(o=>{const k=o.pid||o.id;(g[k]=g[k]||{k,t:o.t,m:o.pm,pays:Array.isArray(o.pays)?o.pays:null,at:+o.pat||0,g:o.g|0,s:0}).s+=sum(o.items)});const r=Object.values(g).sort((a,b)=>b.at-a.at),tot=r.reduce((a,x)=>a+x.s,0);
+  h+=`<div class="tk"><div>오늘 계산 완료 (새벽 5시 기준)</div><div class="big num">${won(tot)}</div><div><b>오늘 ${r.length}팀</b>${r.some(x=>x.g)?' · 손님 '+r.reduce((n,x)=>n+x.g,0)+'명':''}</div><div class="mute">${PM.map(m=>m+' '+won(r.reduce((a,x)=>a+byMethod(x)[m],0))).join(' · ')}</div><button class="p" data-a="exp" style="margin:12px 0 4px">엑셀 내려받기</button>${r.map((x,i)=>`<div class="sale"><span><b>${r.length-i}번째</b> · ${hm(x.at)} · ${x.t}번${x.g?' · '+x.g+'명':''} · ${esc(x.m)}<br><b class="num">${won(x.s)}</b>${x.pays&&x.pays.length>1?`<br><span class="mute">${x.pays.map(q=>esc(q.m)+' '+won(+q.a||0)).join(' + ')}</span>`:''}</span><button data-a="unpay" data-id="${esc(x.k)}">계산 되돌리기</button></div>`).join('')}</div>`}
  $('cbody').innerHTML=h;
 }
 let qrDone=false;
@@ -142,6 +142,11 @@ function show(d){dlg=d;paint();if(!$('dlg').open)$('dlg').showModal();$('db').sc
 const hide=()=>$('dlg').close();
 $('dlg').addEventListener('close',()=>{dlg=null;document.body.append($('toast'))});
 const step=(a,n,x='')=>`<span class="st"><button data-a="${a}" data-d="-1" ${x} aria-label="줄이기">−</button><b>${n}</b><button data-a="${a}" data-d="1" ${x} aria-label="늘리기">+</button></span>`;
+function payBox(d,s,z){const ps=paysOf(d.t),paid=ps.reduce((a,q)=>a+q.a,0),rem=Math.max(0,s-paid),v=d.amt===undefined?rem:Math.min(amt(d.amt),rem),per=Math.ceil(s/split);
+ return`<div class="tk" style="display:grid;gap:10px">${ps.length?`<div><b>받은 금액</b>${ps.map((q,i)=>`<div class="sale"><span>${esc(q.m)} <b class="num">${won(q.a)}</b> · ${hm(q.at)}</span><button data-a="punpay" data-i="${i}">취소</button></div>`).join('')}</div><div class="row sp"><b>남은 금액</b><b class="big num">${won(rem)}</b></div>`:''}
+ ${z?`<label for="pamt"><b>이번에 받을 금액</b> <span class="mute">나눠서 결제할 때만 바꾸세요</span></label><input id="pamt" inputmode="numeric" autocomplete="off" value="${v?v.toLocaleString('ko-KR'):''}" style="font-size:22px;text-align:right"><div class="row"><button data-a="pq" data-v="${rem}">남은 금액 전부</button>${split>1&&per<rem?`<button data-a="pq" data-v="${per}">1인분 ${won(per)}</button>`:''}</div>`:''}
+ <p class="mute">카드 승인은 단말기에서 먼저 한 뒤 받은 방법을 누르세요. 남은 금액이 0원이 되면 계산이 끝나고 자리가 비워집니다.</p>
+ <div class="opt">${PM.map(m=>`<button class="p" data-a="pay" data-m="${m}" ${v>0?'':'disabled'}>${v>=rem?m+' 결제 완료':m+'로 '+won(v)+' 받기'}</button>`).join('')}</div></div>`}
 function paint(){
  const d=dlg;let t='',h='';
  if(d.k==='item'){const l=d.l,m=M[l.id];t=m.n;
@@ -158,8 +163,8 @@ function paint(){
   h+=`<button data-a="staff" data-t="${d.t}">직원이 주문 추가</button>`;
   const mv=`<button class="wide" data-a="mvopen" data-t="${d.t}">테이블 옮기기</button>`;
   h+=os.length?os.map(o=>ticket(o,1)).join('')+`<div class="row sp"><b>합계</b><b class="big num">${won(s)}</b></div><div class="row sp"><span>나눠 내기${split>1?`<br><b class="num">1인 ${won(Math.ceil(s/split))}</b>`:''}</span>${step('split',split)}</div>${mv}`
-   +(wait?'<p>접수하지 않은 주문이 있습니다. 먼저 접수하거나 취소해 주세요.</p>':'<p class="mute">카드 승인은 단말기에서 먼저 한 뒤, 받은 방법을 누르면 자리가 비워지고 입장번호도 사라집니다.</p>')
-   +`<div class="opt">${['카드','현금','계좌이체'].map(m=>`<button class="p" data-a="pay" data-m="${m}" ${wait?'disabled':''}>${m} 결제 완료</button>`).join('')}</div>`:z?mv:''}
+   +(wait?'<p>접수하지 않은 주문이 있습니다. 먼저 접수하거나 취소해 주세요.</p>':payBox(d,s,z))
+   :z?mv:''}
  else if(d.k==='mv'){const os=open(d.t);if(!d.sel)d.sel=Object.fromEntries(os.map(o=>[o.id,o.items.map(l=>l.n)]));const all=mvAll(d,os),cnt=os.reduce((a,o)=>a+o.items.reduce((b,l,i)=>b+mq(d,o,i),0),0),tot=os.reduce((a,o)=>a+o.items.reduce((b,l,i)=>b+unit(l)*mq(d,o,i),0),0);t=d.t+'번 테이블 옮기기';
   h=(os.length?`<p>옮길 음식과 수량을 고른 뒤 아래에서 테이블을 누르세요.</p><div class="row"><button data-a="mvall" data-v="1">전체 선택</button><button data-a="mvall" data-v="0">전체 해제</button></div>`+os.map(o=>sorted(o.items).map(([l,i])=>`<div class="ln"><span><b>${esc(lname(l))}</b><br><span class="mute num">${l.n}개 주문 · 1개 ${won(unit(l))}</span></span>${step('mq',mq(d,o,i),`data-o="${esc(o.id)}" data-i="${i}"`)}</div>`).join('')).join('')+`<div class="row sp"><b>옮길 금액</b><b class="num" style="font-size:22px">${won(tot)}</b></div><p class="mute">${all?'전부 옮기면 입장번호도 함께 옮겨지고 이 자리는 비워집니다.':'일부만 옮기면 나머지 음식과 입장번호는 이 테이블에 그대로 남습니다.'}</p>`:'<p>주문은 없고 자리와 입장번호만 옮겨집니다.</p>')+`<h3>옮길 테이블</h3><div class="opt">${Array.from({length:TABLES},(_,i)=>i+1).filter(x=>x!==d.t).map(x=>`<button data-a="move" data-to="${x}" ${os.length&&!cnt?'disabled':''}>${x}번${open(x).length||Z[x]?'<br><span class="mute">합석</span>':''}</button>`).join('')}</div><button data-a="table" data-t="${d.t}">옮기지 않기</button>`}
  else if(d.k==='why'){t=d.t;h=`<p>${esc(d.m)} 사유를 누르면 바로 취소됩니다.</p><div class="opt">${WHY.map(w=>`<button data-a="why" data-w="${w}">${w}</button>`).join('')}</div><button data-a="close">취소하지 않기</button>`}
@@ -169,6 +174,8 @@ function paint(){
 }
 
 const mq=(d,o,i)=>Math.min(d.sel?.[o.id]?.[i]??o.items[i].n,o.items[i].n),mvAll=(d,os)=>os.every(o=>o.items.every((l,i)=>mq(d,o,i)===l.n));
+// 나눠 결제: 결제 한 건이 [{m:수단, a:금액, at:시각}] 여러 개로 이루어질 수 있다
+const PM=['카드','현금','계좌이체'],paysOf=t=>Array.isArray(Z[t]?.pays)?Z[t].pays.filter(x=>x&&PM.includes(x.m)&&x.a>0):[],byMethod=x=>{const r={카드:0,현금:0,계좌이체:0};(x.pays&&x.pays.length?x.pays:[{m:x.m,a:x.s}]).forEach(q=>{if(q.m in r)r[q.m]+=+q.a||0});return r},pmName=ps=>[...new Set(ps.map(q=>q.m))].join('+'),amt=v=>+String(v||'').replace(/\D/g,'');
 const WHY=['손님 변심','주문 실수','품절','음식 문제','장난 주문','기타'];
 const void_=(o,l,n,w)=>{const x=stamp(l);return{id:x.id,nm:x.nm,op:x.op,ca:x.ca,b:x.b|0,p:x.p,n,why:w,ph:{new:'접수 전',cook:'조리 중',done:'나간 뒤'}[o.st]||'',at:Date.now()}};
 
@@ -186,11 +193,11 @@ function sheets(os){
  const stn={new:'접수 대기',cook:'조리 중',done:'결제 전',paid:'결제 완료'},live=os.filter(o=>o.items.length&&stn[o.st]),paid=live.filter(o=>o.st==='paid');
  const items=[['영업일','요일','주문번호','결제번호','테이블','분류','메뉴','옵션','곱빼기','수량','단가','금액','단가 기준','주문 시각','접수 시각','음식 나간 시각','결제 시각','결제수단','상태','주문 경로','코스 식사','요청사항']];
  live.forEach(o=>{const z=biz(o.at);sorted(o.items).forEach(([l])=>{const x=stamp(l);items.push([z.c,z.w,o.id,o.pid||'',o.t,x.ca,x.nm,x.op,big(x)?'예':'',x.n,x.p,x.p*x.n,l.p!==undefined?'주문 당시':'현재 메뉴표',dt(o.at),dt(o.acc),dt(o.out),dt(o.st==='paid'&&+o.pat),o.pm||'',stn[o.st],o.by==='staff'?'직원':'손님',M[x.id].min?course(x):'',String(o.note||'')])})});
- const g={};paid.forEach(o=>{const k=o.pid||o.id,x=g[k]=g[k]||{k,t:o.t,at:o.at,g:0,sat:+o.sat||0,pat:+o.pat||0,m:o.pm||'',s:0};x.s+=sum(o.items);x.g=Math.max(x.g,o.g|0);x.at=Math.min(x.at,o.at)});
- const gs=Object.values(g).sort((a,b)=>a.pat-b.pat),pays=[['영업일','요일','결제번호','테이블','손님 수','결제금액','결제수단','자리 연 시각','첫 주문 시각','결제 시각']].concat(gs.map(x=>{const z=biz(x.at);return[z.c,z.w,x.k,x.t,x.g||'',x.s,x.m,dt(x.sat),dt(x.at),dt(x.pat)]}));
+ const g={};paid.forEach(o=>{const k=o.pid||o.id,x=g[k]=g[k]||{k,t:o.t,at:o.at,g:0,sat:+o.sat||0,pat:+o.pat||0,m:o.pm||'',pays:Array.isArray(o.pays)?o.pays:null,s:0};x.s+=sum(o.items);x.g=Math.max(x.g,o.g|0);x.at=Math.min(x.at,o.at)});
+ const gs=Object.values(g).sort((a,b)=>a.pat-b.pat),pays=[['영업일','요일','결제번호','테이블','손님 수','결제금액','결제수단','카드','현금','계좌이체','자리 연 시각','첫 주문 시각','결제 시각']].concat(gs.map(x=>{const z=biz(x.at),y=byMethod(x);return[z.c,z.w,x.k,x.t,x.g||'',x.s,x.m,y.카드,y.현금,y.계좌이체,dt(x.sat),dt(x.at),dt(x.pat)]}));
  const mm={};paid.forEach(o=>o.items.forEach(l=>{const x=stamp(l),k=[x.ca,x.nm,x.op,big(x)?'예':''].join('|'),y=mm[k]=mm[k]||{a:[x.ca,x.nm,x.op,big(x)?'예':''],n:0,s:0};y.n+=x.n;y.s+=x.p*x.n}));
  const menu=[['분류','메뉴','옵션','곱빼기','판매 수량','매출']].concat(Object.values(mm).sort((a,b)=>b.n-a.n).map(y=>[...y.a,y.n,y.s]));
- const dd={};gs.forEach(x=>{const z=biz(x.at),y=dd[z.k]=dd[z.k]||{z,c:0,g:0,s:0,카드:0,현금:0,계좌이체:0};y.c++;y.g+=x.g;y.s+=x.s;if(x.m in y)y[x.m]+=x.s});
+ const dd={};gs.forEach(x=>{const z=biz(x.at),y=dd[z.k]=dd[z.k]||{z,c:0,g:0,s:0,카드:0,현금:0,계좌이체:0};y.c++;y.g+=x.g;y.s+=x.s;const q=byMethod(x);PM.forEach(m=>y[m]+=q[m])});
  const days=[['영업일','요일','결제 건수','손님 수','매출','카드','현금','계좌이체']].concat(Object.keys(dd).sort().map(k=>{const y=dd[k];return[y.z.c,y.z.w,y.c,y.g||'',y.s,y.카드,y.현금,y.계좌이체]}));
  const cx=[['영업일','요일','주문번호','테이블','분류','메뉴','옵션','곱빼기','취소 수량','단가','금액','취소 단계','취소 사유','취소 시각']];
  os.forEach(o=>{const z=biz(o.at);o.cx.forEach(c=>{if(c&&c.nm)cx.push([z.c,z.w,o.id,o.t,String(c.ca||''),String(c.nm),String(c.op||''),c.b?'예':'',+c.n||0,+c.p||0,(+c.n||0)*(+c.p||0),String(c.ph||''),String(c.why||''),dt(+c.at)])})});
@@ -262,10 +269,15 @@ const A={
   b.disabled=false;b.textContent='엑셀 내려받기'},
  async yes(){const d=dlg;if(await act(d.f)){if(d.back)show(d.back);else hide()}},
  split(b){split=clamp(split+ +b.dataset.d,1,20);paint()},
- async pay(b){if(b.disabled)return;const t=dlg.t,os=open(t),s=tsum(t),p={st:'paid',pid:rid(),pm:b.dataset.m,pat:Date.now(),g:Z[t]?.g|0,sat:Z[t]?.at||0};document.querySelectorAll('[data-a=pay]').forEach(x=>x.disabled=true);
+ async pay(b){if(b.disabled)return;const d=dlg,t=d.t,os=open(t),s=tsum(t),ps=paysOf(t),rem=Math.max(0,s-ps.reduce((a,q)=>a+q.a,0)),inp=$('pamt'),v=inp?Math.min(amt(inp.value),rem):rem,m=b.dataset.m;if(!(v>0))return toast('받을 금액을 입력해 주세요.');
+  document.querySelectorAll('[data-a=pay]').forEach(x=>x.disabled=true);const all=ps.concat({m,a:v,at:Date.now()});
+  if(v<rem){if(await act(()=>upd('seats','t'+t,{pays:all}))){d.amt=undefined;toast(m+' '+won(v)+' 받았습니다. 남은 금액 '+won(rem-v)+'.')}if(dlg)paint();return}
+  const p={st:'paid',pid:rid(),pm:pmName(all),pays:all,pat:Date.now(),g:Z[t]?.g|0,sat:Z[t]?.at||0};
   if(await act(async()=>{const w=db.batch();for(const o of os)w.update(db.doc('orders/'+o.id),p);await w.commit();await offSeat(t)})){hide();toast(t+'번 '+won(s)+' '+p.pm+' 계산을 마쳤습니다.')}else if(dlg)paint()},
- unpay(b){const k=b.dataset.id,os=O.filter(o=>o.st==='paid'&&(o.pid||o.id)===k),t=os[0].t;if(Z[t]||open(t).length)return toast(t+'번에 지금 다른 손님이 있어 되돌릴 수 없습니다.');show({k:'ask',t:'계산 되돌리기',m:os[0].t+'번 테이블을 계산 전으로 되돌릴까요? 카드 취소는 단말기에서 따로 해야 합니다.',y:'되돌리기',f:async()=>{for(const o of os)await upd('orders',o.id,{st:'done',pid:'',pm:'',pat:0});await setSeat(t,newCode(),os[0].sid||rid(),os[0].g)}})},
- mvopen(b){show({k:'mv',t:+b.dataset.t})},
+ pq(b){dlg.amt=+b.dataset.v;paint()},
+ punpay(b){const t=dlg.t,ps=paysOf(t),i=+b.dataset.i,q=ps[i];if(!q)return;show({k:'ask',t:'받은 금액 취소',m:q.m+' '+won(q.a)+'을 받은 금액에서 뺄까요? 카드라면 단말기에서도 따로 취소해야 합니다.',y:'빼기',back:{k:'table',t},f:()=>upd('seats','t'+t,{pays:ps.filter((_,k)=>k!==i)})})},
+ unpay(b){const k=b.dataset.id,os=O.filter(o=>o.st==='paid'&&(o.pid||o.id)===k),t=os[0].t;if(Z[t]||open(t).length)return toast(t+'번에 지금 다른 손님이 있어 되돌릴 수 없습니다.');show({k:'ask',t:'계산 되돌리기',m:os[0].t+'번 테이블을 계산 전으로 되돌릴까요? 카드 취소는 단말기에서 따로 해야 합니다.',y:'되돌리기',f:async()=>{for(const o of os)await upd('orders',o.id,{st:'done',pid:'',pm:'',pays:[],pat:0});await setSeat(t,newCode(),os[0].sid||rid(),os[0].g)}})},
+ mvopen(b){const t=+b.dataset.t;if(paysOf(t).length)return toast('먼저 받은 금액이 있어 옮길 수 없습니다. 계산을 마치거나 받은 금액을 취소해 주세요.');show({k:'mv',t})},
  mq(b){const ord=find(b.dataset.o),i=+b.dataset.i;if(!ord||!ord.items[i])return;dlg.sel[ord.id]=ord.items.map((l,k)=>mq(dlg,ord,k));dlg.sel[ord.id][i]=clamp(dlg.sel[ord.id][i]+ +b.dataset.d,0,ord.items[i].n);paint()},
  mvall(b){dlg.sel=Object.fromEntries(open(dlg.t).map(o=>[o.id,o.items.map(l=>+b.dataset.v?l.n:0)]));paint()},
  // 일부만 옮기기: 고른 음식은 옮길 테이블에 새 주문으로 만들고, 원래 주문에서는 뺀다
@@ -284,7 +296,7 @@ const A={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled&&A[b.dataset.a])A[b.dataset.a](b);else if(e.target===$('dlg'))hide()});
 document.addEventListener('keydown',e=>{if(e.target.id==='gcode'&&e.key==='Enter')A.enter()});
-document.addEventListener('input',e=>{if(e.target.id==='gcode')G.v=e.target.value;if(e.target.id==='note'){note=e.target.value;saveDraft()}});
+document.addEventListener('input',e=>{if(e.target.id==='gcode')G.v=e.target.value;if(e.target.id==='pamt'&&dlg){const n=amt(e.target.value);dlg.amt=n;e.target.value=n?n.toLocaleString('ko-KR'):'';const ps=paysOf(dlg.t),rem=Math.max(0,tsum(dlg.t)-ps.reduce((a,q)=>a+q.a,0)),v=Math.min(n,rem);document.querySelectorAll('[data-a=pay]').forEach(x=>{x.disabled=!(v>0);x.textContent=v>=rem?x.dataset.m+' 결제 완료':x.dataset.m+'로 '+won(v)+' 받기'})}if(e.target.id==='note'){note=e.target.value;saveDraft()}});
 $('cats').innerHTML=MENU.map((c,i)=>`<button data-a="cat" data-i="${i}" aria-pressed="${!i}">${c[0]}</button>`).join('');
 $('cust').addEventListener('scroll',()=>{const top=$('cust').getBoundingClientRect().top+70;let k=0;MENU.forEach((_,i)=>{if($('c'+i).getBoundingClientRect().top<=top)k=i});[...$('cats').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===k))},{passive:true});
 function beep(){if(!sound||!ac)return;[0,.22].forEach((d,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=i?660:880;g.gain.setValueAtTime(.25,ac.currentTime+d);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d+.2);o.connect(g).connect(ac.destination);o.start(ac.currentTime+d);o.stop(ac.currentTime+d+.21)})}
