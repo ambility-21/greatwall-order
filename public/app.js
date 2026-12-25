@@ -189,7 +189,7 @@ function paint(){
 
 const mq=(d,o,i)=>Math.min(d.sel?.[o.id]?.[i]??o.items[i].n,o.items[i].n),mvAll=(d,os)=>os.every(o=>o.items.every((l,i)=>mq(d,o,i)===l.n));
 // 나눠 결제: 결제 한 건이 [{m:수단, a:금액, at:시각}] 여러 개로 이루어질 수 있다
-const PM=['카드','현금','계좌이체'],PMX=PM.concat('선결제'),paysOf=t=>Array.isArray(Z[t]?.pays)?Z[t].pays.filter(x=>x&&PMX.includes(x.m)&&x.a>0):[],byMethod=x=>{const r={카드:0,현금:0,계좌이체:0,선결제:0};(x.pays&&x.pays.length?x.pays:[{m:x.m,a:x.s}]).forEach(q=>{if(q.m in r)r[q.m]+=+q.a||0});return r},pmName=ps=>[...new Set(ps.map(q=>q.m))].join('+'),amt=v=>+String(v||'').replace(/\D/g,'');
+const PM=['카드','현금','계좌이체','제로페이'],PMX=PM.concat('선결제'),paysOf=t=>Array.isArray(Z[t]?.pays)?Z[t].pays.filter(x=>x&&PMX.includes(x.m)&&x.a>0):[],byMethod=x=>{const r=Object.fromEntries(PMX.map(m=>[m,0]));(x.pays&&x.pays.length?x.pays:[{m:x.m,a:x.s}]).forEach(q=>{if(q.m in r)r[q.m]+=+q.a||0});return r},pmName=ps=>[...new Set(ps.map(q=>q.m))].join('+'),amt=v=>+String(v||'').replace(/\D/g,'');
 const FVI=n=>firebase.firestore.FieldValue.increment(n);
 async function loadLog(id){try{const s=await db.collection('plog').where('acct','==',id).get();if(dlg&&dlg.k==='pp'&&dlg.id===id){dlg.log=s.docs.map(d=>d.data());paint()}}catch(e){console.error(e)}}
 async function finish(t,all){const os=open(t),s=tsum(t),p={st:'paid',pid:rid(),pm:pmName(all),pays:all,pat:Date.now(),g:Z[t]?.g|0,sat:Z[t]?.at||0};
@@ -212,11 +212,11 @@ function sheets(os,pl=[]){
  const items=[['영업일','요일','주문번호','결제번호','테이블','분류','메뉴','옵션','곱빼기','수량','단가','금액','단가 기준','주문 시각','접수 시각','음식 나간 시각','결제 시각','결제수단','상태','주문 경로','코스 식사','요청사항']];
  live.forEach(o=>{const z=biz(o.at);sorted(o.items).forEach(([l])=>{const x=stamp(l);items.push([z.c,z.w,o.id,o.pid||'',o.t,x.ca,x.nm,x.op,big(x)?'예':'',x.n,x.p,x.p*x.n,l.p!==undefined?'주문 당시':'현재 메뉴표',dt(o.at),dt(o.acc),dt(o.out),dt(o.st==='paid'&&+o.pat),o.pm||'',stn[o.st],o.by==='staff'?'직원':'손님',M[x.id].min?course(x):'',String(o.note||'')])})});
  const g={};paid.forEach(o=>{const k=o.pid||o.id,x=g[k]=g[k]||{k,t:o.t,at:o.at,g:0,sat:+o.sat||0,pat:+o.pat||0,m:o.pm||'',pays:Array.isArray(o.pays)?o.pays:null,s:0};x.s+=sum(o.items);x.g=Math.max(x.g,o.g|0);x.at=Math.min(x.at,o.at)});
- const gs=Object.values(g).sort((a,b)=>a.pat-b.pat),pays=[['영업일','요일','결제번호','테이블','손님 수','결제금액','결제수단','카드','현금','계좌이체','선결제','자리 연 시각','첫 주문 시각','결제 시각']].concat(gs.map(x=>{const z=biz(x.at),y=byMethod(x);return[z.c,z.w,x.k,x.t,x.g||'',x.s,x.m,y.카드,y.현금,y.계좌이체,y.선결제,dt(x.sat),dt(x.at),dt(x.pat)]}));
+ const gs=Object.values(g).sort((a,b)=>a.pat-b.pat),pays=[['영업일','요일','결제번호','테이블','손님 수','결제금액','결제수단',...PMX,'자리 연 시각','첫 주문 시각','결제 시각']].concat(gs.map(x=>{const z=biz(x.at),y=byMethod(x);return[z.c,z.w,x.k,x.t,x.g||'',x.s,x.m,...PMX.map(m=>y[m]),dt(x.sat),dt(x.at),dt(x.pat)]}));
  const mm={};paid.forEach(o=>o.items.forEach(l=>{const x=stamp(l),k=[x.ca,x.nm,x.op,big(x)?'예':''].join('|'),y=mm[k]=mm[k]||{a:[x.ca,x.nm,x.op,big(x)?'예':''],n:0,s:0};y.n+=x.n;y.s+=x.p*x.n}));
  const menu=[['분류','메뉴','옵션','곱빼기','판매 수량','매출']].concat(Object.values(mm).sort((a,b)=>b.n-a.n).map(y=>[...y.a,y.n,y.s]));
- const dd={};gs.forEach(x=>{const z=biz(x.at),y=dd[z.k]=dd[z.k]||{z,c:0,g:0,s:0,카드:0,현금:0,계좌이체:0,선결제:0};y.c++;y.g+=x.g;y.s+=x.s;const q=byMethod(x);PMX.forEach(m=>y[m]+=q[m])});
- const days=[['영업일','요일','결제 건수','손님 수','매출','카드','현금','계좌이체','선결제']].concat(Object.keys(dd).sort().map(k=>{const y=dd[k];return[y.z.c,y.z.w,y.c,y.g||'',y.s,y.카드,y.현금,y.계좌이체,y.선결제]}));
+ const dd={};gs.forEach(x=>{const z=biz(x.at),y=dd[z.k]=dd[z.k]||{z,c:0,g:0,s:0,...Object.fromEntries(PMX.map(m=>[m,0]))};y.c++;y.g+=x.g;y.s+=x.s;const q=byMethod(x);PMX.forEach(m=>y[m]+=q[m])});
+ const days=[['영업일','요일','결제 건수','손님 수','매출',...PMX]].concat(Object.keys(dd).sort().map(k=>{const y=dd[k];return[y.z.c,y.z.w,y.c,y.g||'',y.s,...PMX.map(m=>y[m])]}));
  const cx=[['영업일','요일','주문번호','테이블','분류','메뉴','옵션','곱빼기','취소 수량','단가','금액','취소 단계','취소 사유','취소 시각']];
  os.forEach(o=>{const z=biz(o.at);o.cx.forEach(c=>{if(c&&c.nm)cx.push([z.c,z.w,o.id,o.t,String(c.ca||''),String(c.nm),String(c.op||''),c.b?'예':'',+c.n||0,+c.p||0,(+c.n||0)*(+c.p||0),String(c.ph||''),String(c.why||''),dt(+c.at)])})});
  const L={charge:'충전',use:'사용',cancel:'사용 취소',refund:'환불'},pp=[['영업일','요일','시각','이름','구분','금액','받은 방법','테이블']].concat(pl.slice().sort((a,b)=>a.at-b.at).map(x=>{const z=biz(x.at);return[z.c,z.w,dt(x.at),String(x.nm||''),L[x.type]||'',+x.a||0,String(x.m||''),x.t||'']}));
@@ -230,7 +230,7 @@ async function exportXlsx(a,b){
  const wb=XLSX.utils.book_new(),sh=sheets(os,pl);
  for(const n in sh){const ws=XLSX.utils.aoa_to_sheet(sh[n]),h=sh[n][0];
   ws['!cols']=h.map(x=>({wch:/시각/.test(x)?17:/번호|요청|코스/.test(x)?20:/메뉴|영업일/.test(x)?15:Math.max(9,x.length*2+1)}));ws['!autofilter']={ref:ws['!ref']};
-  h.forEach((x,c)=>{if(/금액|단가$|매출|카드|현금|계좌이체|선결제/.test(x))for(let i=1;i<sh[n].length;i++){const q=ws[XLSX.utils.encode_cell({r:i,c})];if(q&&q.t==='n')q.z='#,##0'}});
+  h.forEach((x,c)=>{if(/금액|단가$|매출|카드|현금|계좌이체|제로페이|선결제/.test(x))for(let i=1;i<sh[n].length;i++){const q=ws[XLSX.utils.encode_cell({r:i,c})];if(q&&q.t==='n')q.z='#,##0'}});
   XLSX.utils.book_append_sheet(wb,ws,n)}
  const url=URL.createObjectURL(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),el=document.createElement('a');
  el.href=url;el.download='주문기록_'+a+'_'+b+'.xlsx';document.body.append(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(url),1e4);
