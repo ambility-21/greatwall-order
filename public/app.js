@@ -274,7 +274,7 @@ const A={
  hist(){show({k:'hist'})},
  async call(){if(C.some(c=>c.t===T))return toast('직원이 곧 갑니다.');if(!ready)return toast('연결을 기다리는 중입니다.');if(await act(()=>put('calls','t'+T,{t:T,on:true,at:Date.now()})))toast('직원을 불렀습니다.')},
  callok(b){const t=+b.dataset.t;act(()=>put('calls','t'+t,{t,on:false,at:Date.now()}))},
- sound(){sound=!sound;if(sound){ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();beep()}draw()},
+ sound(){sound=!sound;if(sound){ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();beep('order');beep('call',.9)}draw()},
  table(b){split=1;show({k:'table',t:+b.dataset.t})},
  st(b){const o=find(b.dataset.id),s=b.dataset.s;act(()=>upd('orders',o.id,s==='done'?{st:s,out:Date.now()}:o.st==='new'?{st:s,acc:Date.now(),items:o.items.map(stamp)}:{st:s,out:0}))},
  cancel(b){const id=b.dataset.id,o=find(id);show({k:'why',t:'주문 취소',m:o.t+'번 테이블의 이 주문을 모두 취소합니다.',f:w=>{const c=find(id);return upd('orders',id,{st:'cancel',items:[],cx:c.cx.concat(c.items.map(l=>void_(c,l,l.n,w)))})}})},
@@ -335,8 +335,10 @@ document.addEventListener('keydown',e=>{if(e.target.id==='gcode'&&e.key==='Enter
 document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.k&&dlg){dlg[e.target.dataset.k]=e.target.value;if(dlg.k==='ppsel'&&e.target.dataset.k==='q'){const c=e.target.selectionStart;paint();const n=document.querySelector('#db [data-k=q]');n.focus();n.setSelectionRange(c,c)}}if(e.target.id==='gcode')G.v=e.target.value;if(e.target.id==='pamt'&&dlg){const n=amt(e.target.value);dlg.amt=n;e.target.value=n?n.toLocaleString('ko-KR'):'';const ps=paysOf(dlg.t),rem=Math.max(0,tsum(dlg.t)-ps.reduce((a,q)=>a+q.a,0)),v=Math.min(n,rem);document.querySelectorAll('[data-a=pay]').forEach(x=>{x.disabled=!(v>0);x.textContent=v>=rem?x.dataset.m+' 결제 완료':x.dataset.m+'로 '+won(v)+' 받기'})}if(e.target.id==='note'){note=e.target.value;saveDraft()}});
 $('cats').innerHTML=MENU.map((c,i)=>`<button data-a="cat" data-i="${i}" aria-pressed="${!i}">${c[0]}</button>`).join('');
 $('cust').addEventListener('scroll',()=>{const top=$('cust').getBoundingClientRect().top+70;let k=0;MENU.forEach((_,i)=>{if($('c'+i).getBoundingClientRect().top<=top)k=i});[...$('cats').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===k))},{passive:true});
-function beep(){if(!sound||!ac)return;[0,.22].forEach((d,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=i?660:880;g.gain.setValueAtTime(.25,ac.currentTime+d);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d+.2);o.connect(g).connect(ac.destination);o.start(ac.currentTime+d);o.stop(ac.currentTime+d+.21)})}
-setInterval(()=>{if(mode==='counter'&&(O.some(o=>o.st==='new')||C.length))beep()},4000);
+// 주문: "띵동" 두 음. 직원 호출: 높고 짧은 "삐삐삐" 세 번
+function tone(f,at,len,type='sine',vol=.25){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,ac.currentTime+at);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+at+len);o.connect(g).connect(ac.destination);o.start(ac.currentTime+at);o.stop(ac.currentTime+at+len+.01)}
+function beep(kind='order',at=0){if(!sound||!ac)return;if(kind==='call')[0,.18,.36].forEach(d=>tone(1320,at+d,.12,'square',.12));else{tone(880,at,.2);tone(660,at+.22,.2)}}
+setInterval(()=>{if(mode!=='counter')return;const n=O.some(o=>o.st==='new'),c=C.length>0;if(n)beep('order');if(c)beep('call',n?.7:0)},4000);
 setInterval(()=>{if(mode==='counter'&&off&&dayStart()!==day)subOrders();if(!$('counter').hidden)drawCounter();if(!$('cust').hidden)drawCust()},30000);
 loadDraft();boot();draw();
 }
