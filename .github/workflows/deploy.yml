@@ -20,8 +20,6 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: npx --yes firebase-tools@13 deploy --only hosting --project greatwall-cb621 --non-interactive
       - name: 보안 규칙 배포
-        # 서비스 계정 권한 문제로 실패할 수 있어, 실패해도 호스팅 배포는 성공으로 둔다. 실패하면 콘솔에서 규칙을 직접 게시한다
-        continue-on-error: true
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: npx --yes firebase-tools@13 deploy --only firestore:rules --project greatwall-cb621 --non-interactive
