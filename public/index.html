@@ -66,6 +66,7 @@ select,textarea,input{border:1px solid var(--line);background:var(--bg);border-r
 #tiles .new{background:var(--yel);color:#1d1512;border-color:var(--yel)}#tiles .cook{background:var(--red);color:#fff;border-color:var(--red)}
 #tiles .seat{border:2px dashed var(--red)}
 #gcode{font:400 40px/1 "Do Hyeon",sans-serif;text-align:center;letter-spacing:.3em;width:100%;min-height:70px}.warn{background:var(--yel)!important;color:#1d1512}
+@media(min-width:900px){#tiles{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));height:calc(100dvh - 210px);min-height:420px;gap:14px}#tiles button{min-height:0;padding:16px 18px;border-width:2px;border-radius:14px}#tiles h2{font-size:clamp(38px,4.2vw,64px)}#tiles button>span:last-child{font-size:clamp(17px,1.7vw,26px);line-height:1.35}#tiles button>span:first-child>span{font-size:clamp(14px,1.3vw,20px)!important}#tiles .tot{font-size:clamp(24px,2.5vw,38px)}}
 #tiles .done{border:2px solid var(--ink)}#tiles .empty{color:var(--mute);background:transparent}
 .tk{background:var(--bg);border-radius:10px;padding:14px;border:1px solid var(--line)}
 .tk.new{border:3px solid var(--yel)}
