@@ -38,4 +38,7 @@ const c=staff.batch();c.delete(staff.doc('keys/3-1234'));c.set(staff.doc('seats/
 await t('after payment guest order fails',assertFails(g.doc('orders/o6').set(ord)));
 await t('after payment guest call fails',assertFails(g.doc('calls/t3').set({t:3,on:true,at:3})));
 await t('after payment guest still reads own history',assertSucceeds(g.collection('orders').where('sid','==','S3').get()));
+await t('guest cannot read prepaid',assertFails(g.collection('prepaid').get()));
+await t('guest cannot write plog',assertFails(g.doc('plog/x').set({a:1})));
+await t('staff writes prepaid',assertSucceeds(staff.doc('prepaid/p1').set({nm:'a',bal:1})));
 console.log(`\n${n} passed, ${f} failed`);await env.cleanup();process.exit(f?1:0);

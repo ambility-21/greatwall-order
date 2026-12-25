@@ -35,6 +35,7 @@ async function setSeat(t,code,sid,g,at){const b=db.batch(),old=Z[t];if(old&&old.
 async function offSeat(t){const b=db.batch(),old=Z[t];if(old&&old.code)b.delete(db.doc('keys/'+t+'-'+old.code));
  b.set(db.doc('seats/t'+t),{t,on:false,code:'',sid:'',g:0,pays:[],at:Date.now()});b.set(db.doc('open/t'+t),{t,on:false});await b.commit()}
 const dayStart=()=>{const d=new Date();if(d.getHours()<5)d.setDate(d.getDate()-1);d.setHours(5,0,0,0);return d.getTime()};
+let P=[],PL=[],offL=null;
 let off=null,day=0,timer=0,authed=false,checking=true,lmsg='';
 const net=s=>{$('net').hidden=!s;$('net').textContent=s||''};
 const dead=e=>{console.error(e);clearTimeout(timer);ready=false;net('연결이 끊겼습니다. 페이지를 새로 열어 주세요.');draw()};
@@ -42,13 +43,14 @@ const live=()=>{clearTimeout(timer);ready=true;net('')};
 
 // 카운터: 등록된 구글 계정만. 권한이 없으면 규칙이 읽기를 막는다
 const denied=e=>{if(e&&e.code==='permission-denied'){clearTimeout(timer);net('');authed=false;checking=false;lmsg='이 계정('+(auth.currentUser?.email||'')+')은 카운터 권한이 없습니다. 등록된 계정으로 로그인해 주세요.';draw()}else dead(e)};
-function subOrders(){if(off)off();day=dayStart();off=db.collection('orders').where('at','>=',day).orderBy('at').onSnapshot(s=>{O=s.docs.map(d=>norm(d.id,d.data()));if(!s.metadata.fromCache)live();draw()},denied)}
+function subOrders(){if(off)off();if(offL)offL();day=dayStart();offL=db.collection('plog').where('at','>=',day).onSnapshot(s=>{PL=s.docs.map(d=>d.data());draw()},denied);off=db.collection('orders').where('at','>=',day).orderBy('at').onSnapshot(s=>{O=s.docs.map(d=>norm(d.id,d.data()));if(!s.metadata.fromCache)live();draw()},denied)}
 function staffSubs(){
  db.collection('seats').onSnapshot(s=>{setZ(s.docs.map(d=>d.data()));if(!s.metadata.fromCache){zready=true;authed=true;checking=false}draw()},denied);
  subOrders();
  db.collection('calls').onSnapshot(s=>{C=s.docs.map(d=>d.data()).filter(c=>c.on);draw()},denied);
  db.doc('settings/sold').onSnapshot(s=>{S=s.data()||{};draw()},denied);
  db.doc('settings/tags').onSnapshot(s=>{B=s.data()||{};draw()},denied);
+ db.collection('prepaid').onSnapshot(s=>{P=s.docs.map(d=>({...d.data(),id:d.id,bal:+d.data().bal||0}));draw()},denied);
 }
 
 // 손님: 익명 로그인 → 입장번호를 맞히면 members/{uid}에 등록 → 자기 자리 주문만 본다
@@ -101,7 +103,7 @@ function draw(){
  document.querySelectorAll('#bar button[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
  const nn=O.filter(o=>o.st==='new').length+C.length;$('nb').hidden=!nn;$('nb').textContent=nn;
  if(mode==='cust'||counterOK)drawCust();if(counterOK){drawCounter();if(view==='qr')drawQR()}
- if(dlg&&['table','hist'].includes(dlg.k)&&!$('db').contains(document.activeElement?.closest('select,input')))paint();
+ if(dlg&&['table','hist','pp'].includes(dlg.k)&&!$('db').contains(document.activeElement?.closest('select,input')))paint();
 }
 let menuKey='';
 function drawCust(){
@@ -119,7 +121,7 @@ const TAGS=[['new','NEW'],['hot','HOT'],['event','EVENT']],tagsOf=id=>Array.isAr
 const ticket=(o,full)=>`<article class="tk ${o.st}"><div class="row sp"><h3>${o.t}번 테이블</h3><span class="mute">${hm(o.at)} · ${ago(o.at)} 전 · ${ST[o.st]}${o.by==='staff'?' · 직원 입력':''}</span></div><ul>${sorted(o.items).map(([l,i])=>`<li><span>${esc(lname(l))}</span>${full?`<span class="row"><b>${l.n}개</b><button data-a="minus" data-id="${esc(o.id)}" data-i="${i}" aria-label="${esc(lname(l))} 1개 취소">1개 취소</button></span>`:`<b class="num">${l.n}개</b>`}</li>`).join('')}</ul>${o.st==='new'&&zready&&!(Z[o.t]&&Z[o.t].sid===o.sid)?'<p class="note warn"><b>입장번호가 맞지 않는 주문입니다. 테이블에서 확인하세요.</b></p>':''}${o.note?`<p class="note">요청: ${esc(o.note)}</p>`:''}${o.items.some(l=>M[l.id].al)&&o.st==='new'?'<p class="note"><b>주류 포함: 신분증을 확인하세요</b></p>':''}<div class="row">${o.st==='new'?`<button class="y" data-a="st" data-s="cook" data-id="${esc(o.id)}">접수하기</button><button data-a="cancel" data-id="${esc(o.id)}">주문 취소</button>`:o.st==='cook'?`<button class="p" data-a="st" data-s="done" data-id="${esc(o.id)}">음식 나감</button>`:full?`<button data-a="st" data-s="cook" data-id="${esc(o.id)}">조리 중으로 되돌리기</button>`:''}</div></article>`;
 function drawCounter(){
  const nw=O.filter(o=>o.st==='new'&&o.items.length),ck=O.filter(o=>o.st==='cook'&&o.items.length);
- $('tabs').innerHTML=[['tables','테이블'],['kitchen','주문·주방 '+(nw.length+ck.length)],['sold','품절'],['tags','메뉴 표시'],['sales','오늘 매출']].map(t=>`<button data-a="tab" data-v="${t[0]}" aria-pressed="${t[0]===tab}">${t[1]}</button>`).join('');
+ $('tabs').innerHTML=[['tables','테이블'],['kitchen','주문·주방 '+(nw.length+ck.length)],['sold','품절'],['tags','메뉴 표시'],['prepaid','선결제'],['sales','오늘 매출']].map(t=>`<button data-a="tab" data-v="${t[0]}" aria-pressed="${t[0]===tab}">${t[1]}</button>`).join('');
  $('snd').textContent=sound?'알림음 켜짐':'알림음 켜기';$('snd').setAttribute('aria-pressed',sound);
  let h=C.length?`<div class="calls row">${C.map(c=>c.t|0).sort((a,b)=>a-b).map(t=>`<span class="row"><b>${t}번 직원 호출</b><button data-a="callok" data-t="${t}">확인</button></span>`).join('')}</div>`:'';
  if(tab==='tables'){
@@ -129,8 +131,10 @@ function drawCounter(){
  }else if(tab==='kitchen')h+=nw.length+ck.length?'<div class="tks">'+nw.concat(ck).map(o=>ticket(o)).join('')+'</div>':'<p>조리할 주문이 없습니다. 손님이 주문하면 여기에 바로 표시됩니다.</p>';
  else if(tab==='sold')h+='<p style="margin:0">누르면 손님 화면에서 바로 품절로 바뀝니다. 다시 누르면 판매로 돌아갑니다.</p>'+MENU.map(c=>`<div><h2 style="font-size:22px;margin-bottom:8px">${c[0]}</h2><div class="sold">${c[1].map(m=>`<button data-a="sold" data-id="${m.id}" aria-pressed="${!!S[m.id]}"><span>${m.n}</span><span>${S[m.id]?'품절':'판매 중'}</span></button>`).join('')}</div></div>`).join('');
  else if(tab==='tags')h+='<p style="margin:0">누르면 손님 메뉴판에서 메뉴 이름 앞에 바로 표시됩니다. 다시 누르면 없어집니다. 한 메뉴에 여러 개를 함께 붙일 수 있습니다.</p>'+MENU.map(c=>`<div class="tk"><h2 style="font-size:22px;margin-bottom:4px">${c[0]}</h2>${c[1].map(m=>`<div class="tagrow"><span>${badges(m.id)}${m.n}</span><span class="row">${TAGS.map(t=>`<button data-a="tag" data-id="${m.id}" data-g="${t[0]}" aria-pressed="${tagsOf(m.id).includes(t[0])}">${t[1]}</button>`).join('')}</span></div>`).join('')}</div>`).join('');
+ else if(tab==='prepaid'){const ac=P.filter(a=>a.on!==false).sort((a,b)=>String(a.nm).localeCompare(String(b.nm),'ko')),tot=ac.reduce((n,a)=>n+a.bal,0);
+  h+=`<div class="row sp"><span>남은 선결제 합계 <b class="num">${won(tot)}</b> · ${ac.length}곳</span><button class="p" data-a="ppnewopen">새 선결제 등록</button></div>`+(ac.length?`<div class="tks">${ac.map(a=>`<button class="tk" style="text-align:left;display:grid;gap:4px" data-a="ppopen" data-id="${esc(a.id)}"><b style="font-size:19px">${esc(a.nm)}</b>${a.memo?`<span class="mute">${esc(a.memo)}</span>`:''}<span>잔액 <b class="num" style="font-size:22px">${won(a.bal)}</b></span></button>`).join('')}</div>`:'<p>등록된 선결제가 없습니다. 회사·단체 예약금이나 단골 손님이 미리 낸 돈을 여기에 등록하면, 계산할 때 잔액에서 차감할 수 있습니다.</p>')}
  else{const g={};O.filter(o=>o.st==='paid').forEach(o=>{const k=o.pid||o.id;(g[k]=g[k]||{k,t:o.t,m:o.pm,pays:Array.isArray(o.pays)?o.pays:null,at:+o.pat||0,g:o.g|0,s:0}).s+=sum(o.items)});const r=Object.values(g).sort((a,b)=>b.at-a.at),tot=r.reduce((a,x)=>a+x.s,0);
-  h+=`<div class="tk"><div>오늘 계산 완료 (새벽 5시 기준)</div><div class="big num">${won(tot)}</div><div><b>오늘 ${r.length}팀</b>${r.some(x=>x.g)?' · 손님 '+r.reduce((n,x)=>n+x.g,0)+'명':''}</div><div class="mute">${PM.map(m=>m+' '+won(r.reduce((a,x)=>a+byMethod(x)[m],0))).join(' · ')}</div><button class="p" data-a="exp" style="margin:12px 0 4px">엑셀 내려받기</button>${r.map((x,i)=>`<div class="sale"><span><b>${r.length-i}번째</b> · ${hm(x.at)} · ${x.t}번${x.g?' · '+x.g+'명':''} · ${esc(x.m)}<br><b class="num">${won(x.s)}</b>${x.pays&&x.pays.length>1?`<br><span class="mute">${x.pays.map(q=>esc(q.m)+' '+won(+q.a||0)).join(' + ')}</span>`:''}</span><button data-a="unpay" data-id="${esc(x.k)}">계산 되돌리기</button></div>`).join('')}</div>`}
+  h+=`<div class="tk"><div>오늘 계산 완료 (새벽 5시 기준)</div><div class="big num">${won(tot)}</div><div><b>오늘 ${r.length}팀</b>${r.some(x=>x.g)?' · 손님 '+r.reduce((n,x)=>n+x.g,0)+'명':''}</div><div class="mute">${PMX.map(m=>m+' '+won(r.reduce((a,x)=>a+byMethod(x)[m],0))).join(' · ')}</div>${PL.length?`<div class="mute">선결제 충전 ${PM.map(m=>m+' '+won(PL.filter(x=>x.type==='charge'&&x.m===m).reduce((a,x)=>a+(+x.a||0),0))).join(' · ')}${PL.some(x=>x.type==='refund')?' · 환불 '+won(PL.filter(x=>x.type==='refund').reduce((a,x)=>a+(+x.a||0),0)):''} <span>(매출과 별도로 받은 돈)</span></div>`:''}<button class="p" data-a="exp" style="margin:12px 0 4px">엑셀 내려받기</button>${r.map((x,i)=>`<div class="sale"><span><b>${r.length-i}번째</b> · ${hm(x.at)} · ${x.t}번${x.g?' · '+x.g+'명':''} · ${esc(x.m)}<br><b class="num">${won(x.s)}</b>${x.pays&&x.pays.length>1?`<br><span class="mute">${x.pays.map(q=>esc(q.m)+' '+won(+q.a||0)).join(' + ')}</span>`:''}</span><button data-a="unpay" data-id="${esc(x.k)}">계산 되돌리기</button></div>`).join('')}</div>`}
  $('cbody').innerHTML=h;
 }
 let qrDone=false;
@@ -143,10 +147,10 @@ const hide=()=>$('dlg').close();
 $('dlg').addEventListener('close',()=>{dlg=null;document.body.append($('toast'))});
 const step=(a,n,x='')=>`<span class="st"><button data-a="${a}" data-d="-1" ${x} aria-label="줄이기">−</button><b>${n}</b><button data-a="${a}" data-d="1" ${x} aria-label="늘리기">+</button></span>`;
 function payBox(d,s,z){const ps=paysOf(d.t),paid=ps.reduce((a,q)=>a+q.a,0),rem=Math.max(0,s-paid),v=d.amt===undefined?rem:Math.min(amt(d.amt),rem),per=Math.ceil(s/split);
- return`<div class="tk" style="display:grid;gap:10px">${ps.length?`<div><b>받은 금액</b>${ps.map((q,i)=>`<div class="sale"><span>${esc(q.m)} <b class="num">${won(q.a)}</b> · ${hm(q.at)}</span><button data-a="punpay" data-i="${i}">취소</button></div>`).join('')}</div><div class="row sp"><b>남은 금액</b><b class="big num">${won(rem)}</b></div>`:''}
+ return`<div class="tk" style="display:grid;gap:10px">${ps.length?`<div><b>받은 금액</b>${ps.map((q,i)=>`<div class="sale"><span>${esc(q.m)}${q.nm?' ('+esc(q.nm)+')':''} <b class="num">${won(q.a)}</b> · ${hm(q.at)}</span><button data-a="punpay" data-i="${i}">취소</button></div>`).join('')}</div><div class="row sp"><b>남은 금액</b><b class="big num">${won(rem)}</b></div>`:''}
  ${z?`<label for="pamt"><b>이번에 받을 금액</b> <span class="mute">나눠서 결제할 때만 바꾸세요</span></label><input id="pamt" inputmode="numeric" autocomplete="off" value="${v?v.toLocaleString('ko-KR'):''}" style="font-size:22px;text-align:right"><div class="row"><button data-a="pq" data-v="${rem}">남은 금액 전부</button>${split>1&&per<rem?`<button data-a="pq" data-v="${per}">1인분 ${won(per)}</button>`:''}</div>`:''}
  <p class="mute">카드 승인은 단말기에서 먼저 한 뒤 받은 방법을 누르세요. 남은 금액이 0원이 되면 계산이 끝나고 자리가 비워집니다.</p>
- <div class="opt">${PM.map(m=>`<button class="p" data-a="pay" data-m="${m}" ${v>0?'':'disabled'}>${v>=rem?m+' 결제 완료':m+'로 '+won(v)+' 받기'}</button>`).join('')}</div></div>`}
+ <div class="opt">${PM.map(m=>`<button class="p" data-a="pay" data-m="${m}" ${v>0?'':'disabled'}>${v>=rem?m+' 결제 완료':m+'로 '+won(v)+' 받기'}</button>`).join('')}</div>${z&&P.some(a=>a.on!==false&&a.bal>0)?`<button class="wide" data-a="ppick" ${v>0?'':'disabled'}>선결제 잔액에서 차감</button>`:''}</div>`}
 function paint(){
  const d=dlg;let t='',h='';
  if(d.k==='item'){const l=d.l,m=M[l.id];t=m.n;
@@ -169,13 +173,27 @@ function paint(){
   h=(os.length?`<p>옮길 음식과 수량을 고른 뒤 아래에서 테이블을 누르세요.</p><div class="row"><button data-a="mvall" data-v="1">전체 선택</button><button data-a="mvall" data-v="0">전체 해제</button></div>`+os.map(o=>sorted(o.items).map(([l,i])=>`<div class="ln"><span><b>${esc(lname(l))}</b><br><span class="mute num">${l.n}개 주문 · 1개 ${won(unit(l))}</span></span>${step('mq',mq(d,o,i),`data-o="${esc(o.id)}" data-i="${i}"`)}</div>`).join('')).join('')+`<div class="row sp"><b>옮길 금액</b><b class="num" style="font-size:22px">${won(tot)}</b></div><p class="mute">${all?'전부 옮기면 입장번호도 함께 옮겨지고 이 자리는 비워집니다.':'일부만 옮기면 나머지 음식과 입장번호는 이 테이블에 그대로 남습니다.'}</p>`:'<p>주문은 없고 자리와 입장번호만 옮겨집니다.</p>')+`<h3>옮길 테이블</h3><div class="opt">${Array.from({length:TABLES},(_,i)=>i+1).filter(x=>x!==d.t).map(x=>`<button data-a="move" data-to="${x}" ${os.length&&!cnt?'disabled':''}>${x}번${open(x).length||Z[x]?'<br><span class="mute">합석</span>':''}</button>`).join('')}</div><button data-a="table" data-t="${d.t}">옮기지 않기</button>`}
  else if(d.k==='why'){t=d.t;h=`<p>${esc(d.m)} 사유를 누르면 바로 취소됩니다.</p><div class="opt">${WHY.map(w=>`<button data-a="why" data-w="${w}">${w}</button>`).join('')}</div><button data-a="close">취소하지 않기</button>`}
  else if(d.k==='exp'){t='엑셀 내려받기';h=`<div class="opt"><button data-a="pre" data-v="day">오늘</button><button data-a="pre" data-v="month">이번 달</button><button data-a="pre" data-v="last">지난달</button></div><div class="opt"><label>시작일<br><input type="date" id="exa" value="${d.a}" style="width:100%"></label><label>종료일<br><input type="date" id="exb" value="${d.b}" style="width:100%"></label></div><p class="mute">일별 매출, 메뉴별 판매, 주문 상세, 결제 내역, 취소 내역이 시트 5장으로 나뉘어 담깁니다. 매출 합계에는 결제가 끝난 주문만 들어갑니다.</p><button class="p wide" data-a="xls">엑셀 내려받기</button>`}
+ else if(d.k==='ppnew'){t='새 선결제 등록';h=`<label>이름 (회사·단체·손님)<br><input data-k="nm" maxlength="30" value="${esc(d.nm||'')}" style="width:100%"></label><label>연락처·메모<br><input data-k="memo" maxlength="60" value="${esc(d.memo||'')}" placeholder="예: 010-1234-5678, 1월 10일 단체 예약" style="width:100%"></label><label>받은 금액<br><input data-k="a" inputmode="numeric" value="${esc(d.a||'')}" style="width:100%;font-size:22px;text-align:right"></label><p class="mute">받은 방법을 누르면 등록됩니다. 카드는 단말기에서 먼저 승인해 주세요.</p><div class="opt">${PM.map(m=>`<button class="p" data-a="ppnew" data-m="${m}">${m}로 받고 등록</button>`).join('')}</div>`}
+ else if(d.k==='pp'){const a=P.find(x=>x.id===d.id);if(!a){t='선결제';h='<p>찾을 수 없습니다.</p>'}else{t=a.nm;const lg=(d.log||[]).slice().sort((x,y)=>y.at-x.at),L={charge:'충전',use:'사용',cancel:'사용 취소',refund:'환불'};
+  h=`<div class="tk"><div>남은 잔액</div><div class="big num">${won(a.bal)}</div>${a.memo?`<div class="mute">${esc(a.memo)}</div>`:''}</div>
+  <label>추가로 받은 금액<br><input data-k="a" inputmode="numeric" value="${esc(d.a||'')}" style="width:100%;font-size:20px;text-align:right"></label><div class="opt">${PM.map(m=>`<button class="p" data-a="ppcharge" data-m="${m}">${m}로 충전</button>`).join('')}</div>
+  <details><summary>잔액 돌려주기</summary><p class="mute">남은 잔액을 손님께 돌려드릴 때 씁니다. 카드라면 단말기에서 따로 취소해 주세요.</p><div class="opt">${PM.map(m=>`<button data-a="pprefund" data-m="${m}" ${a.bal>0?'':'disabled'}>${m}로 ${won(a.bal)} 환불</button>`).join('')}</div></details>
+  <label>메모 고치기<br><input data-k="memo" maxlength="60" value="${esc(d.memo??a.memo??'')}" style="width:100%"></label><button data-a="ppmemo">메모 저장</button>
+  <div><b>이용 내역</b>${d.log?lg.length?lg.map(x=>`<div class="sale"><span>${new Date(x.at).toLocaleDateString('ko-KR')} ${hm(x.at)} · ${L[x.type]||''}${x.m?' · '+esc(x.m):''}${x.t?' · '+x.t+'번':''}</span><b class="num">${x.type==='charge'||x.type==='cancel'?'+':'−'}${won(+x.a||0)}</b></div>`).join(''):'<p class="mute">내역이 없습니다.</p>':'<p class="mute">불러오는 중</p>'}</div>
+  ${a.bal===0?'<button data-a="ppclose">목록에서 숨기기 (잔액 0원)</button>':''}`}}
+ else if(d.k==='ppsel'){const q=String(d.q||'').trim(),ac=P.filter(a=>a.on!==false&&a.bal>0&&(!q||String(a.nm).includes(q)||String(a.memo||'').includes(q)));t='선결제에서 차감';
+  h=`<p>${won(d.v)}을 차감할 선결제를 고르세요. 잔액이 모자라면 잔액만큼만 차감되고 나머지는 다른 방법으로 받으면 됩니다.</p><input data-k="q" placeholder="이름으로 찾기" value="${esc(d.q||'')}">${ac.map(a=>`<button class="wide" style="display:flex;justify-content:space-between" data-a="ppuse" data-id="${esc(a.id)}"><span>${esc(a.nm)}</span><b class="num">잔액 ${won(a.bal)}</b></button>`).join('')||'<p class="mute">맞는 선결제가 없습니다.</p>'}<button data-a="table" data-t="${d.t}">돌아가기</button>`}
  else if(d.k==='ask'){t=d.t;h=`<p>${esc(d.m)}</p><div class="opt"><button data-a="close">아니요</button><button class="p" data-a="yes">${esc(d.y)}</button></div>`}
  $('dt').textContent=t;$('db').innerHTML=h;
 }
 
 const mq=(d,o,i)=>Math.min(d.sel?.[o.id]?.[i]??o.items[i].n,o.items[i].n),mvAll=(d,os)=>os.every(o=>o.items.every((l,i)=>mq(d,o,i)===l.n));
 // 나눠 결제: 결제 한 건이 [{m:수단, a:금액, at:시각}] 여러 개로 이루어질 수 있다
-const PM=['카드','현금','계좌이체'],paysOf=t=>Array.isArray(Z[t]?.pays)?Z[t].pays.filter(x=>x&&PM.includes(x.m)&&x.a>0):[],byMethod=x=>{const r={카드:0,현금:0,계좌이체:0};(x.pays&&x.pays.length?x.pays:[{m:x.m,a:x.s}]).forEach(q=>{if(q.m in r)r[q.m]+=+q.a||0});return r},pmName=ps=>[...new Set(ps.map(q=>q.m))].join('+'),amt=v=>+String(v||'').replace(/\D/g,'');
+const PM=['카드','현금','계좌이체'],PMX=PM.concat('선결제'),paysOf=t=>Array.isArray(Z[t]?.pays)?Z[t].pays.filter(x=>x&&PMX.includes(x.m)&&x.a>0):[],byMethod=x=>{const r={카드:0,현금:0,계좌이체:0,선결제:0};(x.pays&&x.pays.length?x.pays:[{m:x.m,a:x.s}]).forEach(q=>{if(q.m in r)r[q.m]+=+q.a||0});return r},pmName=ps=>[...new Set(ps.map(q=>q.m))].join('+'),amt=v=>+String(v||'').replace(/\D/g,'');
+const FVI=n=>firebase.firestore.FieldValue.increment(n);
+async function loadLog(id){try{const s=await db.collection('plog').where('acct','==',id).get();if(dlg&&dlg.k==='pp'&&dlg.id===id){dlg.log=s.docs.map(d=>d.data());paint()}}catch(e){console.error(e)}}
+async function finish(t,all){const os=open(t),s=tsum(t),p={st:'paid',pid:rid(),pm:pmName(all),pays:all,pat:Date.now(),g:Z[t]?.g|0,sat:Z[t]?.at||0};
+ const ok=await act(async()=>{const w=db.batch();for(const o of os)w.update(db.doc('orders/'+o.id),p);await w.commit();await offSeat(t)});if(ok){hide();toast(t+'번 '+won(s)+' '+p.pm+' 계산을 마쳤습니다.')}return ok}
 const WHY=['손님 변심','주문 실수','품절','음식 문제','장난 주문','기타'];
 const void_=(o,l,n,w)=>{const x=stamp(l);return{id:x.id,nm:x.nm,op:x.op,ca:x.ca,b:x.b|0,p:x.p,n,why:w,ph:{new:'접수 전',cook:'조리 중',done:'나간 뒤'}[o.st]||'',at:Date.now()}};
 
@@ -189,29 +207,30 @@ async function fetchOrders(a,b){
 }
 const serial=t=>(t-new Date(t).getTimezoneOffset()*6e4)/864e5+25569,DT='yyyy-mm-dd hh:mm',D1='yyyy-mm-dd';
 const dt=t=>t>0?{t:'n',v:serial(t),z:DT}:'',biz=t=>{const d=new Date(t-5*36e5);return{k:ymd(d),c:{t:'n',v:Math.floor(serial(d.getTime())),z:D1},w:'일월화수목금토'[d.getDay()]}};
-function sheets(os){
+function sheets(os,pl=[]){
  const stn={new:'접수 대기',cook:'조리 중',done:'결제 전',paid:'결제 완료'},live=os.filter(o=>o.items.length&&stn[o.st]),paid=live.filter(o=>o.st==='paid');
  const items=[['영업일','요일','주문번호','결제번호','테이블','분류','메뉴','옵션','곱빼기','수량','단가','금액','단가 기준','주문 시각','접수 시각','음식 나간 시각','결제 시각','결제수단','상태','주문 경로','코스 식사','요청사항']];
  live.forEach(o=>{const z=biz(o.at);sorted(o.items).forEach(([l])=>{const x=stamp(l);items.push([z.c,z.w,o.id,o.pid||'',o.t,x.ca,x.nm,x.op,big(x)?'예':'',x.n,x.p,x.p*x.n,l.p!==undefined?'주문 당시':'현재 메뉴표',dt(o.at),dt(o.acc),dt(o.out),dt(o.st==='paid'&&+o.pat),o.pm||'',stn[o.st],o.by==='staff'?'직원':'손님',M[x.id].min?course(x):'',String(o.note||'')])})});
  const g={};paid.forEach(o=>{const k=o.pid||o.id,x=g[k]=g[k]||{k,t:o.t,at:o.at,g:0,sat:+o.sat||0,pat:+o.pat||0,m:o.pm||'',pays:Array.isArray(o.pays)?o.pays:null,s:0};x.s+=sum(o.items);x.g=Math.max(x.g,o.g|0);x.at=Math.min(x.at,o.at)});
- const gs=Object.values(g).sort((a,b)=>a.pat-b.pat),pays=[['영업일','요일','결제번호','테이블','손님 수','결제금액','결제수단','카드','현금','계좌이체','자리 연 시각','첫 주문 시각','결제 시각']].concat(gs.map(x=>{const z=biz(x.at),y=byMethod(x);return[z.c,z.w,x.k,x.t,x.g||'',x.s,x.m,y.카드,y.현금,y.계좌이체,dt(x.sat),dt(x.at),dt(x.pat)]}));
+ const gs=Object.values(g).sort((a,b)=>a.pat-b.pat),pays=[['영업일','요일','결제번호','테이블','손님 수','결제금액','결제수단','카드','현금','계좌이체','선결제','자리 연 시각','첫 주문 시각','결제 시각']].concat(gs.map(x=>{const z=biz(x.at),y=byMethod(x);return[z.c,z.w,x.k,x.t,x.g||'',x.s,x.m,y.카드,y.현금,y.계좌이체,y.선결제,dt(x.sat),dt(x.at),dt(x.pat)]}));
  const mm={};paid.forEach(o=>o.items.forEach(l=>{const x=stamp(l),k=[x.ca,x.nm,x.op,big(x)?'예':''].join('|'),y=mm[k]=mm[k]||{a:[x.ca,x.nm,x.op,big(x)?'예':''],n:0,s:0};y.n+=x.n;y.s+=x.p*x.n}));
  const menu=[['분류','메뉴','옵션','곱빼기','판매 수량','매출']].concat(Object.values(mm).sort((a,b)=>b.n-a.n).map(y=>[...y.a,y.n,y.s]));
- const dd={};gs.forEach(x=>{const z=biz(x.at),y=dd[z.k]=dd[z.k]||{z,c:0,g:0,s:0,카드:0,현금:0,계좌이체:0};y.c++;y.g+=x.g;y.s+=x.s;const q=byMethod(x);PM.forEach(m=>y[m]+=q[m])});
- const days=[['영업일','요일','결제 건수','손님 수','매출','카드','현금','계좌이체']].concat(Object.keys(dd).sort().map(k=>{const y=dd[k];return[y.z.c,y.z.w,y.c,y.g||'',y.s,y.카드,y.현금,y.계좌이체]}));
+ const dd={};gs.forEach(x=>{const z=biz(x.at),y=dd[z.k]=dd[z.k]||{z,c:0,g:0,s:0,카드:0,현금:0,계좌이체:0,선결제:0};y.c++;y.g+=x.g;y.s+=x.s;const q=byMethod(x);PMX.forEach(m=>y[m]+=q[m])});
+ const days=[['영업일','요일','결제 건수','손님 수','매출','카드','현금','계좌이체','선결제']].concat(Object.keys(dd).sort().map(k=>{const y=dd[k];return[y.z.c,y.z.w,y.c,y.g||'',y.s,y.카드,y.현금,y.계좌이체,y.선결제]}));
  const cx=[['영업일','요일','주문번호','테이블','분류','메뉴','옵션','곱빼기','취소 수량','단가','금액','취소 단계','취소 사유','취소 시각']];
  os.forEach(o=>{const z=biz(o.at);o.cx.forEach(c=>{if(c&&c.nm)cx.push([z.c,z.w,o.id,o.t,String(c.ca||''),String(c.nm),String(c.op||''),c.b?'예':'',+c.n||0,+c.p||0,(+c.n||0)*(+c.p||0),String(c.ph||''),String(c.why||''),dt(+c.at)])})});
- return{'일별 매출':days,'메뉴별 판매':menu,'주문 상세':items,'결제 내역':pays,'취소 내역':cx};
+ const L={charge:'충전',use:'사용',cancel:'사용 취소',refund:'환불'},pp=[['영업일','요일','시각','이름','구분','금액','받은 방법','테이블']].concat(pl.slice().sort((a,b)=>a.at-b.at).map(x=>{const z=biz(x.at);return[z.c,z.w,dt(x.at),String(x.nm||''),L[x.type]||'',+x.a||0,String(x.m||''),x.t||'']}));
+ return{'일별 매출':days,'메뉴별 판매':menu,'주문 상세':items,'결제 내역':pays,'취소 내역':cx,'선결제 내역':pp};
 }
 const lib=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';e.onload=ok;e.onerror=()=>{e.remove();no(new Error('lib'))};document.head.append(e)});
 async function exportXlsx(a,b){
  const end=at5(b);end.setDate(end.getDate()+1);
- const [os]=await Promise.all([fetchOrders(at5(a).getTime(),end.getTime()),lib()]);
- if(!os.length)return'이 기간에는 주문 기록이 없습니다.';
- const wb=XLSX.utils.book_new(),sh=sheets(os);
+ const [os,pl]=await Promise.all([fetchOrders(at5(a).getTime(),end.getTime()),db.collection('plog').where('at','>=',at5(a).getTime()).where('at','<',end.getTime()).get().then(s=>s.docs.map(d=>d.data())),lib()]);
+ if(!os.length&&!pl.length)return'이 기간에는 주문 기록이 없습니다.';
+ const wb=XLSX.utils.book_new(),sh=sheets(os,pl);
  for(const n in sh){const ws=XLSX.utils.aoa_to_sheet(sh[n]),h=sh[n][0];
   ws['!cols']=h.map(x=>({wch:/시각/.test(x)?17:/번호|요청|코스/.test(x)?20:/메뉴|영업일/.test(x)?15:Math.max(9,x.length*2+1)}));ws['!autofilter']={ref:ws['!ref']};
-  h.forEach((x,c)=>{if(/금액|단가$|매출|카드|현금|계좌이체/.test(x))for(let i=1;i<sh[n].length;i++){const q=ws[XLSX.utils.encode_cell({r:i,c})];if(q&&q.t==='n')q.z='#,##0'}});
+  h.forEach((x,c)=>{if(/금액|단가$|매출|카드|현금|계좌이체|선결제/.test(x))for(let i=1;i<sh[n].length;i++){const q=ws[XLSX.utils.encode_cell({r:i,c})];if(q&&q.t==='n')q.z='#,##0'}});
   XLSX.utils.book_append_sheet(wb,ws,n)}
  const url=URL.createObjectURL(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),el=document.createElement('a');
  el.href=url;el.download='주문기록_'+a+'_'+b+'.xlsx';document.body.append(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(url),1e4);
@@ -272,11 +291,28 @@ const A={
  async pay(b){if(b.disabled)return;const d=dlg,t=d.t,os=open(t),s=tsum(t),ps=paysOf(t),rem=Math.max(0,s-ps.reduce((a,q)=>a+q.a,0)),inp=$('pamt'),v=inp?Math.min(amt(inp.value),rem):rem,m=b.dataset.m;if(!(v>0))return toast('받을 금액을 입력해 주세요.');
   document.querySelectorAll('[data-a=pay]').forEach(x=>x.disabled=true);const all=ps.concat({m,a:v,at:Date.now()});
   if(v<rem){if(await act(()=>upd('seats','t'+t,{pays:all}))){d.amt=undefined;toast(m+' '+won(v)+' 받았습니다. 남은 금액 '+won(rem-v)+'.')}if(dlg)paint();return}
-  const p={st:'paid',pid:rid(),pm:pmName(all),pays:all,pat:Date.now(),g:Z[t]?.g|0,sat:Z[t]?.at||0};
-  if(await act(async()=>{const w=db.batch();for(const o of os)w.update(db.doc('orders/'+o.id),p);await w.commit();await offSeat(t)})){hide();toast(t+'번 '+won(s)+' '+p.pm+' 계산을 마쳤습니다.')}else if(dlg)paint()},
+  if(!await finish(t,all)&&dlg)paint()},
+ // 선결제
+ ppnewopen(){show({k:'ppnew'})},
+ async ppnew(b){const d=dlg,nm=String(d.nm||'').trim(),a=amt(d.a),m=b.dataset.m;if(!nm)return toast('이름을 적어 주세요.');if(!(a>0))return toast('받은 금액을 적어 주세요.');
+  const id=rid();if(await act(()=>{const w=db.batch();w.set(db.doc('prepaid/'+id),{nm,memo:String(d.memo||'').trim(),bal:a,on:true,at:Date.now()});w.set(db.doc('plog/'+rid()),{acct:id,nm,type:'charge',a,m,at:Date.now()});return w.commit()})){hide();toast(nm+' '+won(a)+' 선결제를 등록했습니다.')}},
+ async ppopen(b){const id=b.dataset.id;show({k:'pp',id});loadLog(id)},
+ async ppcharge(b){const d=dlg,a=amt(d.a),acc=P.find(x=>x.id===d.id),m=b.dataset.m;if(!acc)return;if(!(a>0))return toast('받은 금액을 적어 주세요.');
+  if(await act(()=>{const w=db.batch();w.update(db.doc('prepaid/'+acc.id),{bal:FVI(a),on:true});w.set(db.doc('plog/'+rid()),{acct:acc.id,nm:acc.nm,type:'charge',a,m,at:Date.now()});return w.commit()})){d.a='';toast(won(a)+' 충전했습니다.');loadLog(acc.id)}},
+ pprefund(b){const d=dlg,acc=P.find(x=>x.id===d.id),m=b.dataset.m;if(!acc||!(acc.bal>0))return;const a=acc.bal;
+  show({k:'ask',t:'잔액 환불',m:acc.nm+'의 잔액 '+won(a)+'을 '+m+'로 돌려드릴까요?',y:'환불',back:{k:'pp',id:acc.id},f:async()=>{const w=db.batch();w.update(db.doc('prepaid/'+acc.id),{bal:FVI(-a)});w.set(db.doc('plog/'+rid()),{acct:acc.id,nm:acc.nm,type:'refund',a,m,at:Date.now()});await w.commit();setTimeout(()=>loadLog(acc.id),300)}})},
+ async ppmemo(){const d=dlg;if(await act(()=>upd('prepaid',d.id,{memo:String(d.memo||'').trim().slice(0,60)})))toast('메모를 저장했습니다.')},
+ async ppclose(){const d=dlg;if(await act(()=>upd('prepaid',d.id,{on:false}))){hide();toast('목록에서 숨겼습니다.')}},
+ ppick(){const d=dlg,t=d.t,ps=paysOf(t),rem=Math.max(0,tsum(t)-ps.reduce((a,q)=>a+q.a,0)),inp=$('pamt'),v=inp?Math.min(amt(inp.value),rem):rem;if(!(v>0))return toast('받을 금액을 입력해 주세요.');show({k:'ppsel',t,v})},
+ async ppuse(b){const d=dlg,t=d.t,acc=P.find(x=>x.id===b.dataset.id);if(!acc||!Z[t])return;document.querySelectorAll('[data-a=ppuse]').forEach(x=>x.disabled=true);
+  const ps=paysOf(t),rem=Math.max(0,tsum(t)-ps.reduce((a,q)=>a+q.a,0)),a=Math.min(d.v,acc.bal,rem);if(!(a>0))return show({k:'table',t});
+  const all=ps.concat({m:'선결제',a,at:Date.now(),acct:acc.id,nm:acc.nm});
+  const ok=await act(()=>{const w=db.batch();w.update(db.doc('prepaid/'+acc.id),{bal:FVI(-a)});w.set(db.doc('plog/'+rid()),{acct:acc.id,nm:acc.nm,type:'use',a,t,at:Date.now()});w.update(db.doc('seats/t'+t),{pays:all});return w.commit()});
+  if(!ok)return show({k:'table',t});
+  if(a>=rem){if(!await finish(t,all))show({k:'table',t})}else{split=1;show({k:'table',t});toast(acc.nm+' 선결제에서 '+won(a)+' 차감했습니다. 남은 금액 '+won(rem-a)+'.')}},
  pq(b){dlg.amt=+b.dataset.v;paint()},
- punpay(b){const t=dlg.t,ps=paysOf(t),i=+b.dataset.i,q=ps[i];if(!q)return;show({k:'ask',t:'받은 금액 취소',m:q.m+' '+won(q.a)+'을 받은 금액에서 뺄까요? 카드라면 단말기에서도 따로 취소해야 합니다.',y:'빼기',back:{k:'table',t},f:()=>upd('seats','t'+t,{pays:ps.filter((_,k)=>k!==i)})})},
- unpay(b){const k=b.dataset.id,os=O.filter(o=>o.st==='paid'&&(o.pid||o.id)===k),t=os[0].t;if(Z[t]||open(t).length)return toast(t+'번에 지금 다른 손님이 있어 되돌릴 수 없습니다.');show({k:'ask',t:'계산 되돌리기',m:os[0].t+'번 테이블을 계산 전으로 되돌릴까요? 카드 취소는 단말기에서 따로 해야 합니다.',y:'되돌리기',f:async()=>{for(const o of os)await upd('orders',o.id,{st:'done',pid:'',pm:'',pays:[],pat:0});await setSeat(t,newCode(),os[0].sid||rid(),os[0].g)}})},
+ punpay(b){const t=dlg.t,ps=paysOf(t),i=+b.dataset.i,q=ps[i];if(!q)return;show({k:'ask',t:'받은 금액 취소',m:q.m+' '+won(q.a)+'을 받은 금액에서 뺄까요? '+(q.m==='선결제'?'선결제 잔액으로 돌려놓습니다.':'카드라면 단말기에서도 따로 취소해야 합니다.'),y:'빼기',back:{k:'table',t},f:()=>{const w=db.batch();w.update(db.doc('seats/t'+t),{pays:ps.filter((_,k)=>k!==i)});if(q.m==='선결제'&&q.acct){w.update(db.doc('prepaid/'+q.acct),{bal:FVI(q.a)});w.set(db.doc('plog/'+rid()),{acct:q.acct,nm:q.nm||'',type:'cancel',a:q.a,t,at:Date.now()})}return w.commit()}})},
+ unpay(b){const k=b.dataset.id,os=O.filter(o=>o.st==='paid'&&(o.pid||o.id)===k),t=os[0].t;if(Z[t]||open(t).length)return toast(t+'번에 지금 다른 손님이 있어 되돌릴 수 없습니다.');show({k:'ask',t:'계산 되돌리기',m:os[0].t+'번 테이블을 계산 전으로 되돌릴까요? 카드 취소는 단말기에서 따로 해야 합니다. 선결제로 차감한 금액은 잔액으로 돌려놓습니다.',y:'되돌리기',f:async()=>{for(const q of (Array.isArray(os[0].pays)?os[0].pays:[]))if(q.m==='선결제'&&q.acct){const w=db.batch();w.update(db.doc('prepaid/'+q.acct),{bal:FVI(+q.a||0)});w.set(db.doc('plog/'+rid()),{acct:q.acct,nm:q.nm||'',type:'cancel',a:+q.a||0,t,at:Date.now()});await w.commit()}for(const o of os)await upd('orders',o.id,{st:'done',pid:'',pm:'',pays:[],pat:0});await setSeat(t,newCode(),os[0].sid||rid(),os[0].g)}})},
  mvopen(b){const t=+b.dataset.t;if(paysOf(t).length)return toast('먼저 받은 금액이 있어 옮길 수 없습니다. 계산을 마치거나 받은 금액을 취소해 주세요.');show({k:'mv',t})},
  mq(b){const ord=find(b.dataset.o),i=+b.dataset.i;if(!ord||!ord.items[i])return;dlg.sel[ord.id]=ord.items.map((l,k)=>mq(dlg,ord,k));dlg.sel[ord.id][i]=clamp(dlg.sel[ord.id][i]+ +b.dataset.d,0,ord.items[i].n);paint()},
  mvall(b){dlg.sel=Object.fromEntries(open(dlg.t).map(o=>[o.id,o.items.map(l=>+b.dataset.v?l.n:0)]));paint()},
@@ -296,7 +332,7 @@ const A={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled&&A[b.dataset.a])A[b.dataset.a](b);else if(e.target===$('dlg'))hide()});
 document.addEventListener('keydown',e=>{if(e.target.id==='gcode'&&e.key==='Enter')A.enter()});
-document.addEventListener('input',e=>{if(e.target.id==='gcode')G.v=e.target.value;if(e.target.id==='pamt'&&dlg){const n=amt(e.target.value);dlg.amt=n;e.target.value=n?n.toLocaleString('ko-KR'):'';const ps=paysOf(dlg.t),rem=Math.max(0,tsum(dlg.t)-ps.reduce((a,q)=>a+q.a,0)),v=Math.min(n,rem);document.querySelectorAll('[data-a=pay]').forEach(x=>{x.disabled=!(v>0);x.textContent=v>=rem?x.dataset.m+' 결제 완료':x.dataset.m+'로 '+won(v)+' 받기'})}if(e.target.id==='note'){note=e.target.value;saveDraft()}});
+document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.k&&dlg){dlg[e.target.dataset.k]=e.target.value;if(dlg.k==='ppsel'&&e.target.dataset.k==='q'){const c=e.target.selectionStart;paint();const n=document.querySelector('#db [data-k=q]');n.focus();n.setSelectionRange(c,c)}}if(e.target.id==='gcode')G.v=e.target.value;if(e.target.id==='pamt'&&dlg){const n=amt(e.target.value);dlg.amt=n;e.target.value=n?n.toLocaleString('ko-KR'):'';const ps=paysOf(dlg.t),rem=Math.max(0,tsum(dlg.t)-ps.reduce((a,q)=>a+q.a,0)),v=Math.min(n,rem);document.querySelectorAll('[data-a=pay]').forEach(x=>{x.disabled=!(v>0);x.textContent=v>=rem?x.dataset.m+' 결제 완료':x.dataset.m+'로 '+won(v)+' 받기'})}if(e.target.id==='note'){note=e.target.value;saveDraft()}});
 $('cats').innerHTML=MENU.map((c,i)=>`<button data-a="cat" data-i="${i}" aria-pressed="${!i}">${c[0]}</button>`).join('');
 $('cust').addEventListener('scroll',()=>{const top=$('cust').getBoundingClientRect().top+70;let k=0;MENU.forEach((_,i)=>{if($('c'+i).getBoundingClientRect().top<=top)k=i});[...$('cats').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===k))},{passive:true});
 function beep(){if(!sound||!ac)return;[0,.22].forEach((d,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=i?660:880;g.gain.setValueAtTime(.25,ac.currentTime+d);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d+.2);o.connect(g).connect(ac.destination);o.start(ac.currentTime+d);o.stop(ac.currentTime+d+.21)})}
