@@ -12,8 +12,14 @@ jobs:
         with:
           node-version: 20
       - name: 서비스 계정 키 준비
-        run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
-      - name: 호스팅과 보안 규칙 배포
+        run: |
+          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
+          echo "계정: $(jq -r .client_email "$RUNNER_TEMP/sa.json")  프로젝트: $(jq -r .project_id "$RUNNER_TEMP/sa.json")"
+      - name: 호스팅 배포
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
-        run: npx --yes firebase-tools@13 deploy --only hosting,firestore:rules --project greatwall-cb621 --non-interactive
+        run: npx --yes firebase-tools@13 deploy --only hosting --project greatwall-cb621 --non-interactive
+      - name: 보안 규칙 배포
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@13 deploy --only firestore:rules --project greatwall-cb621 --non-interactive
