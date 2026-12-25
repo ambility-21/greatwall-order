@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>만리장성 테이블 주문</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17110f);--ink:light-dark(#1d1512,#f6ece7);--soft:light-dark(#f5f0ed,#261c19);--line:light-dark(#ddd2cc,#463530);--mute:light-dark(#6d5d56,#b9a79f);--red:light-dark(#c0271a,#c93a2b);--redt:light-dark(#b02015,#ff9484);--yel:#ffd03b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR","Apple SD Gothic Neo",sans-serif;overflow:hidden;display:flex;flex-direction:column;word-break:keep-all;overflow-wrap:anywhere}
+h1,h2,h3{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400;line-height:1.1;margin:0}
+button,select,textarea,input{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 14px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button.p{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+button.y{background:var(--yel);border-color:var(--yel);color:#1d1512;font-weight:700}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+select,textarea,input{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;min-height:44px}
+[hidden]{display:none!important}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{justify-content:space-between}.mute{color:var(--mute);font-size:14px}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#bar{display:flex;gap:4px;padding:6px 12px;background:#1d1512;color:#fff;flex:none;overflow-x:auto}
+#bar button{background:none;border:0;color:#fff;white-space:nowrap;border-radius:6px}
+#bar button[aria-pressed=true]{background:#fff;color:#1d1512;font-weight:700}
+#bar b{background:var(--yel);color:#1d1512;border-radius:10px;padding:1px 7px;margin-left:5px;font-size:13px}
+#bar .end{margin-left:auto}
+#net{background:var(--yel);color:#1d1512;padding:6px 16px;font-size:14px;flex:none}
+#app{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
+#app>section{overflow-y:auto;min-height:0;position:relative}
+
+.card{padding:32px 20px;display:grid;gap:16px;width:100%;max-width:460px;margin:0 auto;align-content:start}
+.card h1{font-size:40px;color:var(--redt)}.card p{margin:0}
+.card a{color:inherit}
+
+#cust{display:flex;flex-direction:column}
+#cust header{background:var(--red);color:#fff;padding:18px 16px 14px;position:relative;overflow:hidden;flex:none}
+#cust header h1{font-size:40px}#cust header p{margin:4px 0 12px;max-width:15em}
+#cust header svg{position:absolute;right:-18px;top:4px;width:160px}
+#cust header .row{position:relative}#cust header button{background:#fff;color:#1d1512;border:0}
+#staff{background:var(--yel);color:#1d1512;padding:8px 16px;font-weight:700}
+#staff button{color:#1d1512;background:#fff;border:0}
+#cats{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);padding:0 8px;flex:none}
+#cats button{border:0;background:none;border-radius:0;white-space:nowrap;min-height:50px;padding:0 12px;border-bottom:4px solid transparent}
+#cats button[aria-pressed=true]{font-weight:700;border-color:var(--red)}
+#menu{padding:0 16px 24px;flex:1 0 auto}
+#menu h2{font-size:26px;padding:24px 0 8px;scroll-margin-top:50px}
+#menu .m{display:flex;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 0;gap:12px;background:none;align-items:flex-start;justify-content:space-between}
+#menu .m strong{display:block;font-size:18px}#menu .m small{font-size:14px;color:var(--mute);display:block}
+#menu .m .num{flex:none;font-weight:700;text-align:right}
+#gate{padding:28px 16px 40px;display:grid;gap:14px;width:100%;max-width:440px;margin:0 auto}#gate h2{font-size:26px}#gate p{margin:0}
+#cartbar{position:sticky;bottom:0;padding:10px 16px max(10px,env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);flex:none;z-index:2}
+#cartbar button{width:100%;min-height:54px;display:flex;justify-content:space-between;align-items:center;font-size:17px}
+
+#counter{background:var(--soft)}
+#counter>header{background:var(--bg);padding:14px 16px 0;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+#counter h1{font-size:32px}
+#tabs{display:flex;overflow-x:auto;margin-top:8px}
+#tabs button{border:0;background:none;border-bottom:4px solid transparent;border-radius:0;white-space:nowrap}
+#tabs button[aria-pressed=true]{border-color:var(--red);font-weight:700}
+#cbody{padding:16px;display:grid;gap:16px}
+.calls{background:var(--red);color:#fff;border-radius:8px;padding:10px 14px}.calls button{color:#1d1512;background:#fff;border:0}
+#tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+#tiles button{min-height:136px;text-align:left;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;padding:12px;border-radius:10px}
+#tiles h2{font-size:28px}#tiles .tot{font-size:20px;font-weight:700}
+#tiles .new{background:var(--yel);color:#1d1512;border-color:var(--yel)}#tiles .cook{background:var(--red);color:#fff;border-color:var(--red)}
+#tiles .seat{border:2px dashed var(--red)}
+#gcode{font:400 40px/1 "Do Hyeon",sans-serif;text-align:center;letter-spacing:.3em;width:100%;min-height:70px}.warn{background:var(--yel)!important;color:#1d1512}
+#tiles .done{border:2px solid var(--ink)}#tiles .empty{color:var(--mute);background:transparent}
+.tk{background:var(--bg);border-radius:10px;padding:14px;border:1px solid var(--line)}
+.tk.new{border:3px solid var(--yel)}
+.tk h3{font-size:24px}.tk ul{margin:10px 0;padding:0;list-style:none}.tk li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:17px;align-items:center}
+.tk .note{background:var(--soft);padding:6px 10px;border-radius:6px;margin:0 0 10px}
+.tks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px;align-items:start}
+.sold{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:8px}
+.sold button{display:flex;justify-content:space-between;text-align:left;align-items:center}.sold button[aria-pressed=true]{background:#1d1512;color:#fff}
+.tag{display:inline-block;font:700 12px/1 "Noto Sans KR",sans-serif;padding:3px 6px;border-radius:4px;margin-right:6px;vertical-align:3px;letter-spacing:.02em}.tag.new{background:#1f7a3a;color:#fff}.tag.hot{background:#c0271a;color:#fff}.tag.event{background:#ffd03b;color:#1d1512}
+.tagrow{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:6px 0;flex-wrap:wrap}.tagrow button{min-width:68px;font-weight:700}.tagrow button[aria-pressed=true]{background:#1d1512;color:#fff;border-color:#1d1512}
+.big{font:400 44px/1.1 "Do Hyeon",sans-serif}
+.sale{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:8px 0}
+
+#qr{padding:20px 16px 40px}#qr>h1{font-size:34px}#qr>p{max-width:44em}
+#qrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+#qrs figure{margin:0;background:#fff;color:#1d1512;border:1px solid var(--line);border-top:10px solid var(--red);border-radius:8px;padding:12px;text-align:center;break-inside:avoid}
+#qrs svg{width:100%;height:auto;display:block}#qrs figcaption{font:400 26px "Do Hyeon",sans-serif}
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(520px,100%);max-width:100%;max-height:88dvh;border-radius:14px;overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#0009}
+dialog h2{font-size:28px}
+#dh{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);gap:10px}
+#db{padding:14px 16px max(18px,env(safe-area-inset-bottom));overflow-y:auto;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+#db p{margin:0}#db .tk{border-color:var(--line)}
+.opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.opt button[aria-pressed=true]{border:2px solid var(--red);font-weight:700;color:var(--redt)}
+.st{display:flex;align-items:center;gap:6px}.st button{width:44px;padding:0;font-size:20px}.st b{min-width:32px;text-align:center}
+.ln{border-bottom:1px solid var(--line);padding-bottom:10px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.wide{width:100%;min-height:54px;font-size:17px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1d1512;color:#fff;padding:12px 18px;border-radius:8px;z-index:20;max-width:90vw;border:1px solid #fff5}
+@media(max-width:600px){dialog{margin:auto 0 0;border-radius:14px 14px 0 0;width:100%}}
+@media print{body{overflow:visible;display:block}#bar,#net,#qr>p,#qr .row{display:none!important}#app>section{overflow:visible}#qrs{grid-template-columns:repeat(3,1fr)}}
+</style></head><body>
+
+<nav id="bar" aria-label="화면 선택" hidden>
+<button data-a="view" data-v="counter">카운터<b id="nb" hidden></b></button><button data-a="view" data-v="qr">테이블 QR</button><button class="end" data-a="logout">로그아웃</button></nav>
+<div id="net" role="status" hidden></div>
+
+<main id="app">
+<section id="home" class="card" hidden><h1>만리장성</h1><p>손님은 테이블에 붙어 있는 QR 코드를 휴대폰 카메라로 찍어 주세요.</p><p class="mute"><a href="#counter">카운터 열기</a></p></section>
+
+<section id="login" class="card" hidden><h1>카운터</h1><p id="lmsg">등록된 구글 계정으로 로그인해 주세요.</p><button class="p wide" data-a="login" id="lin">구글 계정으로 로그인</button><button data-a="logout" id="lout" hidden>다른 계정으로 로그인</button></section>
+
+<section id="cust" aria-label="손님 주문 화면" hidden>
+<div id="staff" class="row sp" hidden><span>직원 대신 주문 중</span><button data-a="staffend">카운터로 돌아가기</button></div>
+<header><svg viewBox="0 0 160 130" aria-hidden="true"><ellipse cx="82" cy="118" rx="58" ry="9" fill="#94190f"/><path d="M14 52h136c0 36-26 64-68 64S14 88 14 52z" fill="#fff"/><path d="M98 115c32-6 52-31 52-63h-18c0 30-14 52-34 63z" fill="#e6dad4"/><ellipse cx="82" cy="52" rx="68" ry="20" fill="#f5ece8"/><ellipse cx="82" cy="53" rx="59" ry="15" fill="#2d1711"/><path d="M36 53c14-11 30 8 45-1s30 8 44-1M44 60c14-8 26 5 38 0s24 3 34-2M48 46c12-6 24 4 36-1s22 2 32 0" fill="none" stroke="#7a4527" stroke-width="4" stroke-linecap="round"/><path d="M72 45l17-5M76 49l18-4M82 52l15-6" stroke="#b9d36b" stroke-width="3.5" stroke-linecap="round"/><path d="M20 66c12 22 112 22 124 0" fill="none" stroke="#c0271a" stroke-width="3"/><path d="M104 46L146 2M112 48L156 8" stroke="#ffd03b" stroke-width="5" stroke-linecap="round"/></svg>
+<h1 id="tname"></h1><p id="tmsg"></p>
+<div class="row"><button data-a="hist" id="hbtn">주문 내역</button><button data-a="call" id="cbtn">직원 호출</button></div></header>
+<div id="gate" hidden></div><div id="cats"></div><div id="menu"></div>
+<div id="cartbar" hidden><button class="p" data-a="cart"><span id="cn"></span><span class="num" id="cs"></span></button></div>
+</section>
+
+<section id="counter" aria-label="카운터 화면" hidden><header><div class="row sp"><h1>카운터</h1><button data-a="sound" id="snd" aria-pressed="false">알림음 켜기</button></div><div id="tabs"></div></header><div id="cbody"></div></section>
+
+<section id="qr" hidden><h1>테이블 QR</h1><p>휴대폰 카메라로 찍으면 해당 테이블의 주문 화면이 열립니다. 이 화면을 인쇄해서 테이블마다 붙여 주세요.</p><div class="row" style="margin:0 0 14px"><button data-a="print">인쇄하기</button></div><div id="qrs"></div></section>
+</main>
+<dialog id="dlg" aria-labelledby="dt"><div id="dh"><h2 id="dt"></h2><button data-a="close">닫기</button></div><div id="db"></div></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="/__/firebase/init.js"></script>
+<script src="menu.js"></script>
+<script src="app.js"></script>
+</body></html>

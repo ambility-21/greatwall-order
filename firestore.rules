@@ -1,0 +1,78 @@
+rules_version = '2';
+// 만리장성 QR 주문 보안 규칙
+// - 카운터(직원): 아래 staffEmails()에 있는 구글 계정만. 모든 자료를 읽고 쓴다
+// - 손님: 익명 로그인. 입장번호가 맞을 때만 자기 테이블 손님으로 등록되고,
+//   자기 자리의 주문만 넣고 볼 수 있다. 입장번호와 다른 테이블 주문은 볼 수 없다
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function staffEmails() { return ['__STAFF_EMAIL__']; }
+    function signedIn() { return request.auth != null; }
+    function isStaff() {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.email in staffEmails();
+    }
+    function mem() { return get(/databases/$(database)/documents/members/$(request.auth.uid)).data; }
+    // 손님이 등록할 때 쓴 입장번호가 아직 살아 있는지 (계산하거나 번호를 바꾸면 지워진다)
+    function keyOk(m) {
+      return exists(/databases/$(database)/documents/keys/$(m.key))
+        && get(/databases/$(database)/documents/keys/$(m.key)).data.sid == m.sid;
+    }
+    function guestOrder(d) {
+      let m = mem();
+      return d.keys().hasOnly(['t', 'items', 'acc', 'note', 'st', 'by', 'sid', 'at'])
+        && d.st == 'new' && d.by == 'guest' && d.acc == 0
+        && d.t == m.t && d.sid == m.sid
+        && d.items is list && d.items.size() > 0 && d.items.size() <= 40
+        && d.note is string && d.note.size() <= 100
+        && d.at is int
+        && keyOk(m);
+    }
+
+    // 품절, NEW/HOT/EVENT 표시: 누구나 읽기
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    // 자리가 열렸는지만 공개 (입장번호는 없음)
+    match /open/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    // 자리 정보와 입장번호: 직원만
+    match /seats/{id} {
+      allow read, write: if isStaff();
+    }
+    // 입장번호 확인용: 문서 이름이 "테이블-번호". 번호를 알아야 열 수 있고 목록은 볼 수 없다
+    match /keys/{id} {
+      allow get: if signedIn();
+      allow list, write: if isStaff();
+    }
+    // 입장번호를 맞힌 손님 기기
+    match /members/{uid} {
+      allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['t', 'sid', 'key'])
+        && request.resource.data.t is int
+        && request.resource.data.key is string
+        && exists(/databases/$(database)/documents/keys/$(request.resource.data.key))
+        && get(/databases/$(database)/documents/keys/$(request.resource.data.key)).data.sid == request.resource.data.sid
+        && get(/databases/$(database)/documents/keys/$(request.resource.data.key)).data.t == request.resource.data.t;
+      allow delete: if isStaff();
+    }
+    match /orders/{id} {
+      allow read: if isStaff() || (signedIn() && resource.data.sid == mem().sid);
+      allow create: if isStaff() || (signedIn() && guestOrder(request.resource.data));
+      allow update, delete: if isStaff();
+    }
+    // 직원 호출: 손님은 자기 테이블만 켤 수 있다
+    match /calls/{id} {
+      allow read: if isStaff() || (signedIn() && id == 't' + string(mem().t));
+      allow write: if isStaff() || (signedIn()
+        && id == 't' + string(mem().t)
+        && request.resource.data.keys().hasOnly(['t', 'on', 'at'])
+        && request.resource.data.t == mem().t
+        && request.resource.data.on == true
+        && keyOk(mem()));
+    }
+  }
+}
